@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getLiveSourceAccessError,
+  deviceSourceHttpStatus,
   loadDeviceSnapshot,
   readDeviceSource,
   redactDeviceSourceError
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(buildSessionSnapshot(deviceSnapshot));
   } catch (error) {
     const message = error instanceof Error ? redactDeviceSourceError(error.message) : "Session snapshot failed";
-    const status = message.includes("required") ? 409 : 502;
+    const status = deviceSourceHttpStatus(message);
 
     return NextResponse.json(
       {

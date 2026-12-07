@@ -1,11 +1,17 @@
+import { readMerakiFetchMemory } from "./meraki-status";
+
 export type ProviderConfigStatus = {
   configured: boolean;
   detail?: string;
+  deviceCount?: number;
   displayName: string;
+  lastError?: string;
+  lastSuccessAt?: string;
   liveSourceTokenRequired?: boolean;
   liveSnapshotsEnabled?: boolean;
   missing: string[];
   providerId: string;
+  readiness?: "configured" | "error" | "missing_key" | "missing_network";
   required: string[];
 };
 
@@ -48,6 +54,8 @@ export function getNetworkProviderConfigStatus(env: NodeJS.ProcessEnv = process.
     }),
     getStatus({
       displayName: "Cisco Meraki",
+      liveSourceTokenRequired,
+      liveSnapshotsEnabled,
       providerId: "meraki",
       required: ["MERAKI_NETWORK_ID", "MERAKI_API_KEY"],
       env
@@ -73,15 +81,28 @@ function getStatus({
   required: string[];
 }): ProviderConfigStatus {
   const missing = required.filter((key) => !env[key]);
+  const merakiMemory = providerId === "meraki" ? readMerakiFetchMemory() : {};
+  const readiness = providerId === "meraki" ? merakiReadiness(missing, merakiMemory.lastError) : undefined;
 
   return {
     configured: missing.length === 0,
     detail,
+    deviceCount: merakiMemory.deviceCount,
     displayName,
+    lastError: merakiMemory.lastError,
+    lastSuccessAt: merakiMemory.lastSuccessAt,
     liveSourceTokenRequired,
     liveSnapshotsEnabled,
     missing,
     providerId,
+    readiness,
     required
   };
+}
+
+function merakiReadiness(missing: string[], lastError?: string): ProviderConfigStatus["readiness"] {
+  if (missing.includes("MERAKI_API_KEY")) return "missing_key";
+  if (missing.includes("MERAKI_NETWORK_ID")) return "missing_network";
+  if (lastError) return "error";
+  return "configured";
 }

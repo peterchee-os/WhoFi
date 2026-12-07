@@ -13,11 +13,11 @@ export function companyRegistryPath(env: NodeJS.ProcessEnv = process.env) {
 
 export function loadCompanyNetworkRegistry(env: NodeJS.ProcessEnv = process.env): CompanyRegistryIndex {
   const path = companyRegistryPath(env);
-  if (!existsSync(path)) return emptyCompanyRegistry();
+  if (!existsSync(/* turbopackIgnore: true */ path)) return emptyCompanyRegistry();
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
+    parsed = JSON.parse(readFileSync(/* turbopackIgnore: true */ path, "utf8"));
   } catch {
     throw new Error("Company registry file is not valid JSON");
   }

@@ -679,6 +679,13 @@ textarea {
   font-size: 13px;
 }
 
+.source-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 28px 18px;
+}
+
 .usage-bar {
   width: 100%;
   height: 8px;

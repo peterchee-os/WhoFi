@@ -7,7 +7,7 @@ import { buildSnapshotTrends, type SnapshotTrendSourceFilter } from "@/lib/snaps
 
 export const runtime = "nodejs";
 
-const sourceFilters = new Set<SnapshotTrendSourceFilter>(["all", "demo", "omada", "omada-pp"]);
+const sourceFilters = new Set<SnapshotTrendSourceFilter>(["all", "demo", "omada", "omada-pp", "meraki"]);
 
 export async function GET(request: NextRequest) {
   const adminStatus = getAdminAuthStatus(request);
