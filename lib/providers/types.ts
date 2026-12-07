@@ -1,5 +1,7 @@
 export type NetworkProviderType = "demo" | "omada" | "meraki";
 
+export type ConnectionType = "wired" | "wireless";
+
 export type NetworkProviderConfig = {
   id: string;
   type: NetworkProviderType;
@@ -22,6 +24,13 @@ export type NetworkObservation = {
   txBytes: number;
   burstScore?: number;
   privateMacSuspected?: boolean;
+  observedVlan?: string;
+  credentialGroup?: string;
+  providerSiteId?: string;
+  providerNetworkId?: string;
+  apId?: string;
+  connectionType?: ConnectionType;
+  collectedAt?: string;
   raw?: unknown;
 };
 

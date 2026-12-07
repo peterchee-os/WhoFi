@@ -1,0 +1,12 @@
+[
+  {
+    "mac": "02:00:00:00:00:22",
+    "description": "example-page-two",
+    "ip": "192.0.2.42",
+    "status": "Online",
+    "ssid": "Member WiFi",
+    "recentDeviceConnection": "Wireless",
+    "recentDeviceMac": "02:00:00:00:00:a1",
+    "lastSeen": 1787356860
+  }
+]
