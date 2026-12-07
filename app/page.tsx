@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   Ban,
+  Building2,
   Check,
   ChevronRight,
   Download,
@@ -25,12 +26,15 @@ import {
   Wifi,
   type LucideIcon
 } from "lucide-react";
+import { CompanyReviewQueue } from "@/components/CompanyReviewQueue";
+import { CompanyView } from "@/components/CompanyView";
 import { CompanyBadge } from "@/components/CompanyBadge";
 import { CompanyDetails } from "@/components/CompanyDetails";
 import { DeviceFilters, emptyDeviceFilters, matchesDeviceFilters, type DeviceFilterState } from "@/components/DeviceFilters";
 import { MerakiStatusCard } from "@/components/MerakiStatusCard";
 import { SourceEmptyState } from "@/components/SourceEmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
+import { countCompanyReviewDevices } from "@/lib/company-review";
 import { demoAlerts, demoDevices, demoProfiles } from "@/lib/demo-data";
 import { formatBytes, formatRelativeTime, percent } from "@/lib/format";
 import { integrationCatalog, type IntegrationCatalogItem } from "@/lib/integrations/catalog";
@@ -51,7 +55,7 @@ import {
 } from "@/lib/snapshot-history";
 import type { Alert, AlertStatus, Device, DeviceStatus, Profile, ProfileSource, RiskState } from "@/lib/types";
 
-type View = "dashboard" | "devices" | "usage" | "profiles" | "alerts" | "settings";
+type View = "dashboard" | "devices" | "companies" | "usage" | "profiles" | "alerts" | "settings";
 type DeviceSnapshotSource = "demo" | "omada" | "omada-pp" | "meraki";
 type ProfileSuggestionSourceFilter = "all" | ProfileSource;
 type SnapshotHistorySourceFilter = "all" | DeviceSnapshotSource;
@@ -237,6 +241,7 @@ type ReviewState = {
   activity: ActivityEntry[];
   alertStatusOverrides: Record<string, AlertStatus>;
   emailDeliveries: EmailDelivery[];
+  ignoredCompanyReviewIds?: string[];
   ignoredProfileSuggestionIds?: string[];
   importedProfiles?: Profile[];
   notificationSettings: NotificationSettings;
@@ -266,6 +271,7 @@ type ProfileSuggestionQueueItem = {
 const navItems: Array<{ id: View; label: string; icon: LucideIcon }> = [
   { id: "dashboard", label: "Dashboard", icon: Gauge },
   { id: "devices", label: "Devices", icon: Wifi },
+  { id: "companies", label: "Companies", icon: Building2 },
   { id: "usage", label: "Usage", icon: Activity },
   { id: "profiles", label: "Profiles", icon: Users },
   { id: "alerts", label: "Alerts", icon: AlertTriangle },
@@ -288,6 +294,10 @@ const viewTitles: Record<View, { title: string; subtitle: string }> = {
   devices: {
     title: "Devices",
     subtitle: "Current clients and ownership state."
+  },
+  companies: {
+    title: "Companies",
+    subtitle: "Devices grouped by password group and VLAN."
   },
   usage: {
     title: "Usage",
@@ -433,6 +443,7 @@ export default function Home() {
   });
   const [notificationSettings, setNotificationSettings] = useState(defaultNotificationSettings);
   const [emailDeliveries, setEmailDeliveries] = useState(seededEmailDeliveries);
+  const [ignoredCompanyReviewIds, setIgnoredCompanyReviewIds] = useState<string[]>([]);
   const [ignoredProfileSuggestionIds, setIgnoredProfileSuggestionIds] = useState<string[]>([]);
   const [importedProfiles, setImportedProfiles] = useState<Profile[]>([]);
   const [profileOverrides, setProfileOverrides] = useState<Record<string, string | undefined>>({});
@@ -486,6 +497,7 @@ export default function Home() {
         setActivity(parsed.activity ?? []);
         setAlertStatusOverrides(parsed.alertStatusOverrides ?? {});
         setEmailDeliveries(parsed.emailDeliveries ?? seededEmailDeliveries);
+        setIgnoredCompanyReviewIds(parsed.ignoredCompanyReviewIds ?? []);
         setIgnoredProfileSuggestionIds(parsed.ignoredProfileSuggestionIds ?? []);
         setImportedProfiles(parsed.importedProfiles ?? []);
         setNotificationSettings(mergeNotificationSettings(parsed.notificationSettings));
@@ -517,6 +529,7 @@ export default function Home() {
       activity,
       alertStatusOverrides,
       emailDeliveries,
+      ignoredCompanyReviewIds,
       ignoredProfileSuggestionIds,
       importedProfiles,
       notificationSettings,
@@ -530,6 +543,7 @@ export default function Home() {
     activity,
     alertStatusOverrides,
     emailDeliveries,
+    ignoredCompanyReviewIds,
     ignoredProfileSuggestionIds,
     importedProfiles,
     notificationSettings,
@@ -709,7 +723,7 @@ export default function Home() {
     }));
   }, [alertStatusOverrides]);
 
-  const metrics = useMemo(() => getMetrics(devices, alerts), [alerts, devices]);
+  const metrics = useMemo(() => getMetrics(devices, alerts, ignoredCompanyReviewIds), [alerts, devices, ignoredCompanyReviewIds]);
   const sessionSnapshot = useMemo(
     () => buildSessionSnapshot({
       count: devices.length,
@@ -1801,6 +1815,7 @@ export default function Home() {
     setActivity(initialActivity);
     setAlertStatusOverrides({});
     setEmailDeliveries(seededEmailDeliveries);
+    setIgnoredCompanyReviewIds([]);
     setIgnoredProfileSuggestionIds([]);
     setImportedProfiles([]);
     setNotificationSettings(defaultNotificationSettings);
@@ -2009,6 +2024,8 @@ export default function Home() {
             filters={filters}
             onFiltersChange={setFilters}
             optionDevices={devices}
+            ignoredCompanyReviewIds={ignoredCompanyReviewIds}
+            onIgnoreCompanyReview={(deviceId) => setIgnoredCompanyReviewIds((current) => current.includes(deviceId) ? current : [...current, deviceId])}
             onOpenSettings={() => setActiveView("settings")}
             resolutionByDeviceId={resolutionByDeviceId}
             selectedDevice={selectedDevice}
@@ -2040,6 +2057,32 @@ export default function Home() {
             selectedDeviceId={selectedDeviceId}
             sourceError={sourceState.status === "error" ? sourceState.message : undefined}
           />
+        ) : null}
+        {activeView === "companies" ? (
+          <section className="content-grid detail-layout">
+            <CompanyView
+              devices={filteredDevices}
+              onSelectDevice={setSelectedDeviceId}
+              selectedDeviceId={selectedDeviceId}
+              showIdentifiers={adminAuth.enabled && adminAuth.authenticated}
+            />
+            <div className="side-stack">
+              {selectedDevice ? (
+                <DeviceInspector
+                  device={selectedDevice}
+                  hideIdentifiers={!(adminAuth.enabled && adminAuth.authenticated)}
+                  onAssignDevice={assignDevice}
+                  onBlockDevice={blockDevice}
+                  onSetDeviceRisk={setDeviceRisk}
+                  profileById={profileById}
+                  profiles={profiles}
+                  resolution={resolutionByDeviceId.get(selectedDevice.id)}
+                />
+              ) : (
+                <EmptyPanel />
+              )}
+            </div>
+          </section>
         ) : null}
         {activeView === "usage" ? (
           <UsageView
@@ -2127,17 +2170,19 @@ export default function Home() {
   );
 }
 
-function getMetrics(devices: Device[], alerts: Alert[]) {
+function getMetrics(devices: Device[], alerts: Alert[], ignoredCompanyReviewIds: string[] = []) {
   const totalBytes = devices.reduce((sum, device) => sum + device.rxBytes + device.txBytes, 0);
   const unknownDevices = devices.filter((device) => device.status === "unknown").length;
   const deviceSignals = devices.filter((device) =>
     ["automation_like", "possible_bot", "needs_review", "watch"].includes(device.riskState)
   ).length;
   const openAlertCount = alerts.filter((alert) => alert.status === "open").length;
+  const companyReview = countCompanyReviewDevices(devices, ignoredCompanyReviewIds);
 
   return {
+    companyReview,
     onlineDevices: devices.length,
-    reviewSignals: deviceSignals + openAlertCount,
+    reviewSignals: deviceSignals + openAlertCount + companyReview,
     totalBytes,
     unknownDevices
   };
@@ -2161,6 +2206,7 @@ function Metrics({ metrics }: { metrics: ReturnType<typeof getMetrics> }) {
       <div className="metric">
         <span>Review signals</span>
         <strong>{metrics.reviewSignals}</strong>
+        {metrics.companyReview > 0 ? <em className="metric-note">{metrics.companyReview} company</em> : null}
       </div>
     </section>
   );
@@ -2286,7 +2332,9 @@ function DashboardView({
   profiles,
   profileSuggestionQueue,
   filters,
+  ignoredCompanyReviewIds,
   onFiltersChange,
+  onIgnoreCompanyReview,
   onOpenSettings,
   optionDevices,
   resolutionByDeviceId,
@@ -2298,6 +2346,7 @@ function DashboardView({
   alerts: Alert[];
   devices: Device[];
   filters: DeviceFilterState;
+  ignoredCompanyReviewIds: string[];
   ignoredProfileSuggestionCount: number;
   maxUsage: number;
   onAssignDevice: (deviceId: string, profileId: string) => void;
@@ -2305,6 +2354,7 @@ function DashboardView({
   onBulkAssignSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onExportSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onIgnoreSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
+  onIgnoreCompanyReview: (deviceId: string) => void;
   onOpenSettings: () => void;
   onRestoreIgnoredSuggestions: () => void;
   onSelectDevice: (deviceId: string) => void;
@@ -2347,6 +2397,12 @@ function DashboardView({
           profileById={profileById}
           profiles={profiles}
           resolution={resolutionByDeviceId.get(selectedDevice.id)}
+        />
+        <CompanyReviewQueue
+          devices={optionDevices}
+          ignoredIds={ignoredCompanyReviewIds}
+          onIgnore={onIgnoreCompanyReview}
+          onSelectDevice={onSelectDevice}
         />
         <ProfileSuggestionQueue
           ignoredCount={ignoredProfileSuggestionCount}
@@ -2700,6 +2756,12 @@ function UsageView({
           maxBytes={maxRollupBytes}
           rollups={sessionSnapshot.rollups}
           title="Access Points"
+        />
+        <UsageRollupPanel
+          dimension="company"
+          maxBytes={maxRollupBytes}
+          rollups={sessionSnapshot.rollups}
+          title="Companies"
         />
       </div>
     </section>
@@ -4665,9 +4727,11 @@ function DeviceInspector({
   onSetDeviceRisk,
   profileById,
   profiles,
+  hideIdentifiers = false,
   resolution
 }: {
   device: Device;
+  hideIdentifiers?: boolean;
   onAssignDevice: (deviceId: string, profileId: string) => void;
   onBlockDevice: (deviceId: string) => void;
   onSetDeviceRisk: (deviceId: string, riskState: RiskState) => void;
@@ -4742,14 +4806,18 @@ function DeviceInspector({
         </label>
 
         <dl className="kv-list">
-          <div>
-            <dt>MAC</dt>
-            <dd>{device.mac}</dd>
-          </div>
-          <div>
-            <dt>IP</dt>
-            <dd>{device.ip}</dd>
-          </div>
+          {hideIdentifiers ? null : (
+            <div>
+              <dt>MAC</dt>
+              <dd>{device.mac}</dd>
+            </div>
+          )}
+          {hideIdentifiers ? null : (
+            <div>
+              <dt>IP</dt>
+              <dd>{device.ip}</dd>
+            </div>
+          )}
           <div>
             <dt>SSID</dt>
             <dd>{device.ssid}</dd>

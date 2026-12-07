@@ -7,7 +7,7 @@ const viewports = [
   { height: 900, label: "1440x900", width: 1440 }
 ];
 
-const tabs = ["Dashboard", "Devices", "Usage", "Profiles", "Alerts", "Settings"];
+const tabs = ["Dashboard", "Devices", "Companies", "Usage", "Profiles", "Alerts", "Settings"];
 
 test.describe("demo screenshots", () => {
   for (const viewport of viewports) {
