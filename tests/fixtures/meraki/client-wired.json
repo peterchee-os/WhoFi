@@ -1,0 +1,10 @@
+{
+  "mac": "02:00:00:00:00:13",
+  "description": "example-desk",
+  "ip": "192.0.2.31",
+  "status": "Online",
+  "vlan": 0,
+  "recentDeviceConnection": "Wired",
+  "recentDeviceSerial": "Q000-0000-0002",
+  "recentDeviceName": "Example Switch-01"
+}

@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 
 type SourceFilter = "all" | DeviceSource;
 
-const sourceFilters = new Set<SourceFilter>(["all", "demo", "omada", "omada-pp"]);
+const sourceFilters = new Set<SourceFilter>(["all", "demo", "omada", "omada-pp", "meraki"]);
 
 export async function GET(request: NextRequest) {
   const adminStatus = getAdminAuthStatus(request);

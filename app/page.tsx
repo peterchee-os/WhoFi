@@ -5,7 +5,9 @@ import {
   Activity,
   AlertTriangle,
   Ban,
+  Building2,
   Check,
+  ChevronRight,
   Download,
   Eye,
   Gauge,
@@ -24,7 +26,15 @@ import {
   Wifi,
   type LucideIcon
 } from "lucide-react";
+import { CompanyReviewQueue } from "@/components/CompanyReviewQueue";
+import { CompanyView } from "@/components/CompanyView";
+import { CompanyBadge } from "@/components/CompanyBadge";
+import { CompanyDetails } from "@/components/CompanyDetails";
+import { DeviceFilters, emptyDeviceFilters, matchesDeviceFilters, type DeviceFilterState } from "@/components/DeviceFilters";
+import { MerakiStatusCard } from "@/components/MerakiStatusCard";
+import { SourceEmptyState } from "@/components/SourceEmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
+import { countCompanyReviewDevices } from "@/lib/company-review";
 import { demoAlerts, demoDevices, demoProfiles } from "@/lib/demo-data";
 import { formatBytes, formatRelativeTime, percent } from "@/lib/format";
 import { integrationCatalog, type IntegrationCatalogItem } from "@/lib/integrations/catalog";
@@ -45,8 +55,8 @@ import {
 } from "@/lib/snapshot-history";
 import type { Alert, AlertStatus, Device, DeviceStatus, Profile, ProfileSource, RiskState } from "@/lib/types";
 
-type View = "dashboard" | "devices" | "usage" | "profiles" | "alerts" | "settings";
-type DeviceSnapshotSource = "demo" | "omada" | "omada-pp";
+type View = "dashboard" | "devices" | "companies" | "usage" | "profiles" | "alerts" | "settings";
+type DeviceSnapshotSource = "demo" | "omada" | "omada-pp" | "meraki";
 type ProfileSuggestionSourceFilter = "all" | ProfileSource;
 type SnapshotHistorySourceFilter = "all" | DeviceSnapshotSource;
 type SnapshotReviewQueueSeverityFilter = "all" | SnapshotReviewQueueItem["severity"];
@@ -215,6 +225,8 @@ type NetworkProviderConfigStatus = {
 type LiveSourceAccess = {
   enabled: boolean;
   loaded: boolean;
+  merakiMissing: string[];
+  omadaCliConfigured: boolean;
   tokenRequired: boolean;
 };
 
@@ -229,6 +241,7 @@ type ReviewState = {
   activity: ActivityEntry[];
   alertStatusOverrides: Record<string, AlertStatus>;
   emailDeliveries: EmailDelivery[];
+  ignoredCompanyReviewIds?: string[];
   ignoredProfileSuggestionIds?: string[];
   importedProfiles?: Profile[];
   notificationSettings: NotificationSettings;
@@ -258,6 +271,7 @@ type ProfileSuggestionQueueItem = {
 const navItems: Array<{ id: View; label: string; icon: LucideIcon }> = [
   { id: "dashboard", label: "Dashboard", icon: Gauge },
   { id: "devices", label: "Devices", icon: Wifi },
+  { id: "companies", label: "Companies", icon: Building2 },
   { id: "usage", label: "Usage", icon: Activity },
   { id: "profiles", label: "Profiles", icon: Users },
   { id: "alerts", label: "Alerts", icon: AlertTriangle },
@@ -267,7 +281,7 @@ const navItems: Array<{ id: View; label: string; icon: LucideIcon }> = [
 const deviceSourceOptions: Array<{ id: DeviceSnapshotSource; label: string }> = [
   { id: "demo", label: "Demo" },
   { id: "omada", label: "Omada" },
-  { id: "omada-pp", label: "Omada CLI" }
+  { id: "meraki", label: "Meraki" }
 ];
 
 const reviewStateKey = "whofi.demo.reviewState";
@@ -280,6 +294,10 @@ const viewTitles: Record<View, { title: string; subtitle: string }> = {
   devices: {
     title: "Devices",
     subtitle: "Current clients and ownership state."
+  },
+  companies: {
+    title: "Companies",
+    subtitle: "Devices grouped by password group and VLAN."
   },
   usage: {
     title: "Usage",
@@ -381,6 +399,8 @@ export default function Home() {
   const snapshotReviewPolicyImportRef = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState<View>("dashboard");
   const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<DeviceFilterState>(emptyDeviceFilters);
+  const [filtersReady, setFiltersReady] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState("dev-unknown-burst");
   const [deviceSnapshotSource, setDeviceSnapshotSource] = useState<DeviceSnapshotSource>("demo");
   const [liveSourceToken, setLiveSourceToken] = useState("");
@@ -412,6 +432,8 @@ export default function Home() {
   const [liveSourceAccess, setLiveSourceAccess] = useState<LiveSourceAccess>({
     enabled: false,
     loaded: false,
+    merakiMissing: [],
+    omadaCliConfigured: false,
     tokenRequired: false
   });
   const [sourceDevices, setSourceDevices] = useState<Device[]>(demoDevices);
@@ -421,6 +443,7 @@ export default function Home() {
   });
   const [notificationSettings, setNotificationSettings] = useState(defaultNotificationSettings);
   const [emailDeliveries, setEmailDeliveries] = useState(seededEmailDeliveries);
+  const [ignoredCompanyReviewIds, setIgnoredCompanyReviewIds] = useState<string[]>([]);
   const [ignoredProfileSuggestionIds, setIgnoredProfileSuggestionIds] = useState<string[]>([]);
   const [importedProfiles, setImportedProfiles] = useState<Profile[]>([]);
   const [profileOverrides, setProfileOverrides] = useState<Record<string, string | undefined>>({});
@@ -437,6 +460,36 @@ export default function Home() {
   const [notice, setNotice] = useState("Ready");
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextQuery = params.get("q");
+    if (nextQuery) setQuery(nextQuery);
+    setFilters({
+      company: params.get("company") || "all",
+      network: params.get("network") || "all",
+      status: params.get("status") || "all",
+      vlan: params.get("vlan") || "all"
+    });
+    setFiltersReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    const params = new URLSearchParams(window.location.search);
+    const writeParam = (key: string, value: string, empty = "all") => {
+      if (!value || value === empty) params.delete(key);
+      else params.set(key, value);
+    };
+    writeParam("company", filters.company);
+    writeParam("vlan", filters.vlan);
+    writeParam("network", filters.network);
+    writeParam("status", filters.status);
+    writeParam("q", query.trim(), "");
+    const next = params.toString();
+    const url = `${window.location.pathname}${next ? `?${next}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", url);
+  }, [filters, filtersReady, query]);
+
+  useEffect(() => {
     const stored = window.localStorage.getItem(reviewStateKey);
     if (stored) {
       try {
@@ -444,6 +497,7 @@ export default function Home() {
         setActivity(parsed.activity ?? []);
         setAlertStatusOverrides(parsed.alertStatusOverrides ?? {});
         setEmailDeliveries(parsed.emailDeliveries ?? seededEmailDeliveries);
+        setIgnoredCompanyReviewIds(parsed.ignoredCompanyReviewIds ?? []);
         setIgnoredProfileSuggestionIds(parsed.ignoredProfileSuggestionIds ?? []);
         setImportedProfiles(parsed.importedProfiles ?? []);
         setNotificationSettings(mergeNotificationSettings(parsed.notificationSettings));
@@ -475,6 +529,7 @@ export default function Home() {
       activity,
       alertStatusOverrides,
       emailDeliveries,
+      ignoredCompanyReviewIds,
       ignoredProfileSuggestionIds,
       importedProfiles,
       notificationSettings,
@@ -488,6 +543,7 @@ export default function Home() {
     activity,
     alertStatusOverrides,
     emailDeliveries,
+    ignoredCompanyReviewIds,
     ignoredProfileSuggestionIds,
     importedProfiles,
     notificationSettings,
@@ -547,6 +603,8 @@ export default function Home() {
       setLiveSourceAccess({
         enabled: false,
         loaded: true,
+        merakiMissing: [],
+        omadaCliConfigured: false,
         tokenRequired: false
       });
       return () => {
@@ -559,10 +617,13 @@ export default function Home() {
       .then((payload) => {
         if (cancelled) return;
         const providers = Array.isArray(payload.providers) ? payload.providers as NetworkProviderConfigStatus[] : [];
-        const liveProviders = providers.filter((provider) => provider.providerId === "omada" || provider.providerId === "omada-printing-press");
+        const liveProviders = providers.filter((provider) => provider.providerId === "omada" || provider.providerId === "omada-printing-press" || provider.providerId === "meraki");
+        const meraki = providers.find((provider) => provider.providerId === "meraki");
         setLiveSourceAccess({
           enabled: liveProviders.some((provider) => provider.liveSnapshotsEnabled),
           loaded: true,
+          merakiMissing: meraki?.missing ?? [],
+          omadaCliConfigured: providers.some((provider) => provider.providerId === "omada-printing-press" && provider.configured),
           tokenRequired: liveProviders.some((provider) => provider.liveSourceTokenRequired)
         });
       })
@@ -571,6 +632,8 @@ export default function Home() {
         setLiveSourceAccess({
           enabled: false,
           loaded: true,
+          merakiMissing: [],
+          omadaCliConfigured: false,
           tokenRequired: false
         });
       });
@@ -660,7 +723,7 @@ export default function Home() {
     }));
   }, [alertStatusOverrides]);
 
-  const metrics = useMemo(() => getMetrics(devices, alerts), [alerts, devices]);
+  const metrics = useMemo(() => getMetrics(devices, alerts, ignoredCompanyReviewIds), [alerts, devices, ignoredCompanyReviewIds]);
   const sessionSnapshot = useMemo(
     () => buildSessionSnapshot({
       count: devices.length,
@@ -687,26 +750,11 @@ export default function Home() {
   const ignoredProfileSuggestionCount = allProfileSuggestionQueue.length - profileSuggestionQueue.length;
 
   const filteredDevices = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    if (!normalizedQuery) return devices;
-
     return devices.filter((device) => {
       const profile = device.profileId ? profileById.get(device.profileId) : undefined;
-      return [
-        device.hostname,
-        device.mac,
-        device.ip,
-        device.ssid,
-        device.apName,
-        device.status,
-        device.riskState,
-        profile?.displayName,
-        profile?.organizationName
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedQuery));
+      return matchesDeviceFilters(device, filters, query, [profile?.displayName, profile?.organizationName]);
     });
-  }, [devices, profileById, query]);
+  }, [devices, filters, profileById, query]);
 
   const title = viewTitles[activeView];
   const selectedDevice = devices.find((device) => device.id === selectedDeviceId) ?? devices[0];
@@ -1421,7 +1469,7 @@ export default function Home() {
       setNotice("Snapshot captured");
       addActivity(setActivity, `Captured ${formatDeviceSourceLabel(source)} device snapshot (${payload.devices.length} devices)`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Device source failed";
+      const message = redactClientText(error instanceof Error ? error.message : "Device source failed");
       setSourceState({
         message,
         status: "error",
@@ -1767,6 +1815,7 @@ export default function Home() {
     setActivity(initialActivity);
     setAlertStatusOverrides({});
     setEmailDeliveries(seededEmailDeliveries);
+    setIgnoredCompanyReviewIds([]);
     setIgnoredProfileSuggestionIds([]);
     setImportedProfiles([]);
     setNotificationSettings(defaultNotificationSettings);
@@ -1797,6 +1846,8 @@ export default function Home() {
     setLiveSourceAccess({
       enabled: false,
       loaded: true,
+      merakiMissing: [],
+      omadaCliConfigured: false,
       tokenRequired: false
     });
     setLiveSourceToken("");
@@ -1970,9 +2021,16 @@ export default function Home() {
             profileSuggestionQueue={profileSuggestionQueue}
             activity={activity}
             alerts={alerts}
+            filters={filters}
+            onFiltersChange={setFilters}
+            optionDevices={devices}
+            ignoredCompanyReviewIds={ignoredCompanyReviewIds}
+            onIgnoreCompanyReview={(deviceId) => setIgnoredCompanyReviewIds((current) => current.includes(deviceId) ? current : [...current, deviceId])}
+            onOpenSettings={() => setActiveView("settings")}
             resolutionByDeviceId={resolutionByDeviceId}
             selectedDevice={selectedDevice}
             selectedDeviceId={selectedDeviceId}
+            sourceError={sourceState.status === "error" ? sourceState.message : undefined}
           />
         ) : null}
         {activeView === "devices" ? (
@@ -1991,9 +2049,40 @@ export default function Home() {
             profileById={profileById}
             profiles={profiles}
             profileSuggestionQueue={profileSuggestionQueue}
+            filters={filters}
+            onFiltersChange={setFilters}
+            optionDevices={devices}
+            onOpenSettings={() => setActiveView("settings")}
             resolutionByDeviceId={resolutionByDeviceId}
             selectedDeviceId={selectedDeviceId}
+            sourceError={sourceState.status === "error" ? sourceState.message : undefined}
           />
+        ) : null}
+        {activeView === "companies" ? (
+          <section className="content-grid detail-layout">
+            <CompanyView
+              devices={filteredDevices}
+              onSelectDevice={setSelectedDeviceId}
+              selectedDeviceId={selectedDeviceId}
+              showIdentifiers={adminAuth.enabled && adminAuth.authenticated}
+            />
+            <div className="side-stack">
+              {selectedDevice ? (
+                <DeviceInspector
+                  device={selectedDevice}
+                  hideIdentifiers={!(adminAuth.enabled && adminAuth.authenticated)}
+                  onAssignDevice={assignDevice}
+                  onBlockDevice={blockDevice}
+                  onSetDeviceRisk={setDeviceRisk}
+                  profileById={profileById}
+                  profiles={profiles}
+                  resolution={resolutionByDeviceId.get(selectedDevice.id)}
+                />
+              ) : (
+                <EmptyPanel />
+              )}
+            </div>
+          </section>
         ) : null}
         {activeView === "usage" ? (
           <UsageView
@@ -2071,6 +2160,7 @@ export default function Home() {
               setNotice("Defaults restored");
               addActivity(setActivity, "Notification settings reset");
             }}
+            onLoadOmadaCli={() => loadDeviceSource("omada-pp")}
             onSettingsChange={setNotificationSettings}
             settings={notificationSettings}
           />
@@ -2080,17 +2170,19 @@ export default function Home() {
   );
 }
 
-function getMetrics(devices: Device[], alerts: Alert[]) {
+function getMetrics(devices: Device[], alerts: Alert[], ignoredCompanyReviewIds: string[] = []) {
   const totalBytes = devices.reduce((sum, device) => sum + device.rxBytes + device.txBytes, 0);
   const unknownDevices = devices.filter((device) => device.status === "unknown").length;
   const deviceSignals = devices.filter((device) =>
     ["automation_like", "possible_bot", "needs_review", "watch"].includes(device.riskState)
   ).length;
   const openAlertCount = alerts.filter((alert) => alert.status === "open").length;
+  const companyReview = countCompanyReviewDevices(devices, ignoredCompanyReviewIds);
 
   return {
+    companyReview,
     onlineDevices: devices.length,
-    reviewSignals: deviceSignals + openAlertCount,
+    reviewSignals: deviceSignals + openAlertCount + companyReview,
     totalBytes,
     unknownDevices
   };
@@ -2114,6 +2206,7 @@ function Metrics({ metrics }: { metrics: ReturnType<typeof getMetrics> }) {
       <div className="metric">
         <span>Review signals</span>
         <strong>{metrics.reviewSignals}</strong>
+        {metrics.companyReview > 0 ? <em className="metric-note">{metrics.companyReview} company</em> : null}
       </div>
     </section>
   );
@@ -2238,13 +2331,22 @@ function DashboardView({
   profileById,
   profiles,
   profileSuggestionQueue,
+  filters,
+  ignoredCompanyReviewIds,
+  onFiltersChange,
+  onIgnoreCompanyReview,
+  onOpenSettings,
+  optionDevices,
   resolutionByDeviceId,
   selectedDevice,
-  selectedDeviceId
+  selectedDeviceId,
+  sourceError
 }: {
   activity: ActivityEntry[];
   alerts: Alert[];
   devices: Device[];
+  filters: DeviceFilterState;
+  ignoredCompanyReviewIds: string[];
   ignoredProfileSuggestionCount: number;
   maxUsage: number;
   onAssignDevice: (deviceId: string, profileId: string) => void;
@@ -2252,10 +2354,14 @@ function DashboardView({
   onBulkAssignSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onExportSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onIgnoreSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
+  onIgnoreCompanyReview: (deviceId: string) => void;
+  onOpenSettings: () => void;
   onRestoreIgnoredSuggestions: () => void;
   onSelectDevice: (deviceId: string) => void;
   onSetAlertStatus: (alertId: string, status: AlertStatus) => void;
+  onFiltersChange: (filters: DeviceFilterState) => void;
   onSetDeviceRisk: (deviceId: string, riskState: RiskState) => void;
+  optionDevices: Device[];
   ownerMix: Array<{ label: string; value: number }>;
   profileById: Map<string, Profile>;
   profiles: Profile[];
@@ -2263,18 +2369,24 @@ function DashboardView({
   resolutionByDeviceId: Map<string, DeviceResolution>;
   selectedDevice: Device;
   selectedDeviceId: string;
+  sourceError?: string;
 }) {
   return (
     <section className="content-grid">
+      {sourceError ? (
+        <SourceEmptyState message={sourceError} onOpenSettings={onOpenSettings} />
+      ) : (
       <DeviceLedger
-        devices={devices}
         compact
+        devices={devices}
+        filters={filters}
         maxUsage={maxUsage}
+        onFiltersChange={onFiltersChange}
         onSelectDevice={onSelectDevice}
-        resolutionByDeviceId={resolutionByDeviceId}
+        optionDevices={optionDevices}
         selectedDeviceId={selectedDeviceId}
-        profileById={profileById}
       />
+      )}
 
       <div className="side-stack">
         <DeviceInspector
@@ -2285,6 +2397,12 @@ function DashboardView({
           profileById={profileById}
           profiles={profiles}
           resolution={resolutionByDeviceId.get(selectedDevice.id)}
+        />
+        <CompanyReviewQueue
+          devices={optionDevices}
+          ignoredIds={ignoredCompanyReviewIds}
+          onIgnore={onIgnoreCompanyReview}
+          onSelectDevice={onSelectDevice}
         />
         <ProfileSuggestionQueue
           ignoredCount={ignoredProfileSuggestionCount}
@@ -2320,10 +2438,16 @@ function DevicesView({
   profileById,
   profiles,
   profileSuggestionQueue,
+  filters,
+  onFiltersChange,
+  onOpenSettings,
+  optionDevices,
   resolutionByDeviceId,
-  selectedDeviceId
+  selectedDeviceId,
+  sourceError
 }: {
   devices: Device[];
+  filters: DeviceFilterState;
   ignoredProfileSuggestionCount: number;
   maxUsage: number;
   onAssignDevice: (deviceId: string, profileId: string) => void;
@@ -2332,26 +2456,35 @@ function DevicesView({
   onExportSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onIgnoreSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onRestoreIgnoredSuggestions: () => void;
+  onFiltersChange: (filters: DeviceFilterState) => void;
+  onOpenSettings: () => void;
   onSelectDevice: (deviceId: string) => void;
   onSetDeviceRisk: (deviceId: string, riskState: RiskState) => void;
+  optionDevices: Device[];
   profileById: Map<string, Profile>;
   profiles: Profile[];
   profileSuggestionQueue: ProfileSuggestionQueueItem[];
   resolutionByDeviceId: Map<string, DeviceResolution>;
   selectedDeviceId: string;
+  sourceError?: string;
 }) {
   const selectedDevice = devices.find((device) => device.id === selectedDeviceId) ?? devices[0];
 
   return (
     <section className="content-grid detail-layout">
+      {sourceError ? (
+        <SourceEmptyState message={sourceError} onOpenSettings={onOpenSettings} />
+      ) : (
       <DeviceLedger
         devices={devices}
+        filters={filters}
         maxUsage={maxUsage}
+        onFiltersChange={onFiltersChange}
         onSelectDevice={onSelectDevice}
-        profileById={profileById}
-        resolutionByDeviceId={resolutionByDeviceId}
+        optionDevices={optionDevices}
         selectedDeviceId={selectedDeviceId}
       />
+      )}
       <div className="side-stack">
         {selectedDevice ? (
           <DeviceInspector
@@ -2623,6 +2756,12 @@ function UsageView({
           maxBytes={maxRollupBytes}
           rollups={sessionSnapshot.rollups}
           title="Access Points"
+        />
+        <UsageRollupPanel
+          dimension="company"
+          maxBytes={maxRollupBytes}
+          rollups={sessionSnapshot.rollups}
+          title="Companies"
         />
       </div>
     </section>
@@ -2939,7 +3078,7 @@ function SnapshotReviewQueuePanel({
   updating: boolean;
 }) {
   const visibleItems = items.slice(0, 5);
-  const sourceFilters: SnapshotHistorySourceFilter[] = ["all", "demo", "omada", "omada-pp"];
+  const sourceFilters: SnapshotHistorySourceFilter[] = ["all", "demo", "omada", "omada-pp", "meraki"];
   const severityFilters: SnapshotReviewQueueSeverityFilter[] = ["all", "warning", "watch"];
 
   return (
@@ -3196,7 +3335,7 @@ function SnapshotHistoryPanel({
 }) {
   const visibleEntries = entries.slice(0, 8);
   const persistedEntryIdSet = new Set(persistedEntryIds);
-  const sourceFilters: SnapshotHistorySourceFilter[] = ["all", "demo", "omada", "omada-pp"];
+  const sourceFilters: SnapshotHistorySourceFilter[] = ["all", "demo", "omada", "omada-pp", "meraki"];
 
   return (
     <div className="panel">
@@ -3693,6 +3832,7 @@ function SettingsView({
   onDelivery,
   onImportProfiles,
   onNotice,
+  onLoadOmadaCli,
   onReset,
   onSettingsChange,
   settings
@@ -3701,6 +3841,7 @@ function SettingsView({
   onAddActivity: (message: string) => void;
   onDelivery: (delivery: EmailDelivery) => void;
   onImportProfiles: (profiles: Profile[]) => void;
+  onLoadOmadaCli: () => void;
   onNotice: (notice: string) => void;
   onReset: () => void;
   onSettingsChange: (settings: NotificationSettings) => void;
@@ -3895,7 +4036,7 @@ function SettingsView({
 
       <div className="side-stack">
         <IntegrationCards onAddActivity={onAddActivity} onNotice={onNotice} />
-        <NetworkProviderStatus onAddActivity={onAddActivity} onNotice={onNotice} />
+        <NetworkProviderStatus onAddActivity={onAddActivity} onLoadOmadaCli={onLoadOmadaCli} onNotice={onNotice} />
         <CsvImportPreview onAddActivity={onAddActivity} onImportProfiles={onImportProfiles} onNotice={onNotice} />
 
         <section className="panel">
@@ -4092,6 +4233,9 @@ function IntegrationCards({
       </div>
       <div className="integration-list">
         {integrationCatalog.map((integration) => {
+          if (integration.id === "network-meraki") {
+            return <MerakiStatusCard key={integration.id} onActivity={onAddActivity} onNotice={onNotice} />;
+          }
           const result = results[integration.id] ?? { message: "Not tested", status: "idle" as const };
           return (
             <div className="integration-item" key={integration.id}>
@@ -4138,9 +4282,11 @@ function RelativeTime({ fallback = "none", value }: { fallback?: string; value?:
 
 function NetworkProviderStatus({
   onAddActivity,
+  onLoadOmadaCli,
   onNotice
 }: {
   onAddActivity: (message: string) => void;
+  onLoadOmadaCli: () => void;
   onNotice: (notice: string) => void;
 }) {
   const [providers, setProviders] = useState<NetworkProviderConfigStatus[]>([]);
@@ -4297,6 +4443,17 @@ function NetworkProviderStatus({
               ) : null}
             </div>
             <div className="provider-status-actions">
+              {provider.providerId === "omada-printing-press" ? (
+                <button
+                  className="text-button"
+                  disabled={!provider.configured || provider.liveSnapshotsEnabled === false}
+                  onClick={onLoadOmadaCli}
+                  title={provider.configured ? "Load an Omada (CLI) snapshot" : "Omada (CLI) is not configured"}
+                  type="button"
+                >
+                  Omada (CLI)
+                </button>
+              ) : null}
               {provider.providerId === "omada-printing-press" && provider.configured ? (
                 <>
                   <button className="text-button" onClick={runOmadaDoctor} title="Check Omada CLI readiness">
@@ -4441,30 +4598,35 @@ function CsvImportPreview({
 }
 
 function DeviceLedger({
-  devices,
   compact = false,
+  devices,
+  filters,
   maxUsage,
+  onFiltersChange,
   onSelectDevice,
-  profileById,
-  resolutionByDeviceId,
+  optionDevices,
   selectedDeviceId
 }: {
-  devices: Device[];
   compact?: boolean;
+  devices: Device[];
+  filters: DeviceFilterState;
   maxUsage: number;
+  onFiltersChange: (filters: DeviceFilterState) => void;
   onSelectDevice: (deviceId: string) => void;
-  profileById: Map<string, Profile>;
-  resolutionByDeviceId: Map<string, DeviceResolution>;
+  optionDevices: Device[];
   selectedDeviceId: string;
 }) {
   const shownDevices = compact ? devices.slice(0, 6) : devices;
+  const countLabel = compact && devices.length > shownDevices.length
+    ? `${shownDevices.length} of ${devices.length} current clients.`
+    : `${devices.length} current clients.`;
 
   return (
     <div className="panel">
       <div className="panel-header">
         <div>
           <h3>Device Ledger</h3>
-          <p>{shownDevices.length} current clients.</p>
+          <p>{countLabel}</p>
         </div>
         <StatusBadge
           state={
@@ -4475,46 +4637,60 @@ function DeviceLedger({
         />
       </div>
 
-      <div className="table-scroll">
+      <DeviceFilters compact={compact} devices={optionDevices} filters={filters} onChange={onFiltersChange} />
+
+      <div className="table-scroll ledger-scroll">
         <table className="device-table ledger-table">
         <thead>
           <tr>
-            <th style={{ width: "27%" }}>Device</th>
-            <th style={{ width: "19%" }}>Owner</th>
+            <th style={{ width: "24%" }}>Device</th>
+            <th style={{ width: "24%" }}>Company</th>
             <th style={{ width: "18%" }}>Network</th>
-            <th style={{ width: "17%" }}>Usage</th>
-            <th style={{ width: "15%" }}>Signal</th>
-              <th className="action-column" aria-label="Inspect" />
+            <th style={{ width: "14%" }}>Usage</th>
+            <th style={{ width: "16%" }}>Signal</th>
+            <th className="chevron-column" style={{ width: "4%" }} aria-label="Open" />
           </tr>
         </thead>
         <tbody>
           {shownDevices.map((device) => {
-            const profile = device.profileId ? profileById.get(device.profileId) : undefined;
-            const resolution = resolutionByDeviceId.get(device.id);
-            const suggestedProfile = !profile && resolution?.profileId ? profileById.get(resolution.profileId) : undefined;
             const usage = device.rxBytes + device.txBytes;
+            const selected = selectedDeviceId === device.id;
+            const company = device.companyAttribution?.companyDisplay ?? "—";
+            const vlan = device.companyAttribution?.vlan ?? device.observedVlan;
 
             return (
-              <tr className={selectedDeviceId === device.id ? "selected-row" : ""} key={device.id}>
+              <tr
+                aria-selected={selected}
+                className={selected ? "ledger-row selected-row" : "ledger-row"}
+                key={device.id}
+                onClick={(event) => {
+                  if (event.target instanceof Element && event.target.closest("button, a")) return;
+                  onSelectDevice(device.id);
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onSelectDevice(device.id);
+                }}
+                tabIndex={0}
+              >
                 <td>
                   <div className="device-name">
-                    <strong>{device.hostname}</strong>
-                    <span>{device.mac} · <RelativeTime value={device.lastSeen} /></span>
+                    <strong title={device.hostname}>{device.hostname}</strong>
+                    <span title={device.mac}>{device.mac} · <RelativeTime value={device.lastSeen} /></span>
                   </div>
                 </td>
                 <td>
                   <div className="device-name">
-                    <strong>{profile?.displayName ?? suggestedProfile?.displayName ?? "Unclaimed"}</strong>
-                    <span>
-                      {profile?.organizationName ?? suggestedProfile?.organizationName ?? (suggestedProfile ? "Suggested profile" : "No profile yet")}
-                      {resolution ? ` · ${resolution.confidence} ${resolution.confidenceScore}%` : ""}
-                    </span>
+                    <strong title={company}>{company}</strong>
+                    {device.companyAttribution ? <CompanyBadge status={device.companyAttribution.status} /> : <span>—</span>}
                   </div>
                 </td>
                 <td>
                   <div className="device-name">
-                    <strong>{device.ssid}</strong>
-                    <span>{device.apName}</span>
+                    <strong title={device.ssid}>{device.ssid}</strong>
+                    <span>{vlan ? `VLAN ${vlan}` : "No VLAN"}</span>
                   </div>
                 </td>
                 <td>
@@ -4531,10 +4707,8 @@ function DeviceLedger({
                     {device.privateMacSuspected ? <span className="badge watch">Private MAC</span> : null}
                   </div>
                 </td>
-                <td>
-                  <button className="icon-button table-action" onClick={() => onSelectDevice(device.id)} title="Inspect">
-                    <Eye size={16} />
-                  </button>
+                <td className="chevron-column">
+                  <ChevronRight aria-hidden="true" className="row-chevron" size={16} />
                 </td>
               </tr>
             );
@@ -4553,9 +4727,11 @@ function DeviceInspector({
   onSetDeviceRisk,
   profileById,
   profiles,
+  hideIdentifiers = false,
   resolution
 }: {
   device: Device;
+  hideIdentifiers?: boolean;
   onAssignDevice: (deviceId: string, profileId: string) => void;
   onBlockDevice: (deviceId: string) => void;
   onSetDeviceRisk: (deviceId: string, riskState: RiskState) => void;
@@ -4589,6 +4765,8 @@ function DeviceInspector({
           <strong>{profile?.displayName ?? suggestedProfile?.displayName ?? "Unclaimed"}</strong>
           <span>{profile?.organizationName ?? suggestedProfile?.organizationName ?? "No owner assigned"}</span>
         </div>
+
+        <CompanyDetails device={device} />
 
         {!profile && suggestedProfile ? (
           <div className="suggestion-box">
@@ -4628,14 +4806,18 @@ function DeviceInspector({
         </label>
 
         <dl className="kv-list">
-          <div>
-            <dt>MAC</dt>
-            <dd>{device.mac}</dd>
-          </div>
-          <div>
-            <dt>IP</dt>
-            <dd>{device.ip}</dd>
-          </div>
+          {hideIdentifiers ? null : (
+            <div>
+              <dt>MAC</dt>
+              <dd>{device.mac}</dd>
+            </div>
+          )}
+          {hideIdentifiers ? null : (
+            <div>
+              <dt>IP</dt>
+              <dd>{device.ip}</dd>
+            </div>
+          )}
           <div>
             <dt>SSID</dt>
             <dd>{device.ssid}</dd>
@@ -5339,7 +5521,8 @@ function addActivity(setActivity: (updater: (current: ActivityEntry[]) => Activi
 
 function formatDeviceSourceLabel(source: DeviceSnapshotSource) {
   if (source === "omada") return "Omada";
-  if (source === "omada-pp") return "Omada CLI";
+  if (source === "omada-pp") return "Omada (CLI)";
+  if (source === "meraki") return "Meraki";
   return "Demo";
 }
 
@@ -5347,7 +5530,14 @@ function getDeviceSourceTitle(source: DeviceSnapshotSource, liveSourceAccess: Li
   if (source === "demo") return "Capture Demo devices";
   if (!liveSourceAccess.loaded) return "Checking live source access";
   if (!liveSourceAccess.enabled) return "Live snapshots disabled";
+  if (source === "meraki" && (liveSourceAccess.merakiMissing.includes("MERAKI_API_KEY") || liveSourceAccess.merakiMissing.includes("MERAKI_NETWORK_ID"))) {
+    return "Meraki isn't set up: API key or network ID missing";
+  }
   return `Capture ${formatDeviceSourceLabel(source)} devices`;
+}
+
+function redactClientText(value: string) {
+  return value.replace(/[A-Za-z0-9_-]{20,}/g, "[redacted]");
 }
 
 function isSnapshotStorageLimits(value: unknown): value is SnapshotStorageLimits {
@@ -5457,6 +5647,7 @@ function getSnapshotHistoryCounts(entries: SnapshotHistoryEntry[]): Record<Snaps
       all: 0,
       demo: 0,
       omada: 0,
+      meraki: 0,
       "omada-pp": 0
     }
   );
@@ -5481,7 +5672,8 @@ function getSnapshotReviewQueueFilterCounts(items: SnapshotReviewQueueItem[]) {
         all: 0,
         demo: 0,
         omada: 0,
-        "omada-pp": 0
+        meraki: 0,
+      "omada-pp": 0
       },
       severity: {
         all: 0,

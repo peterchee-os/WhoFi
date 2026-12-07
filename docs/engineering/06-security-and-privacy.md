@@ -19,12 +19,14 @@ Never commit:
 
 Use fake examples:
 
-- `00:11:22:33:44:55`
-- `alex@example-coworking.test`
-- `Example Startup LLC`
+- `02:00:00:00:00:11` for a locally administered MAC
+- `alex@example.test`
+- `Example Tenant A`
 - `192.0.2.10`
-- `external-company-123`
-- `network-site-demo`
+- `yardi-example-a`
+- `example-site`
+
+Do not commit real company names, member names, or a private registry. The company registry holds names and ids only. WhoFi must not call the Meraki identity PSK endpoint on the normal path, because that response includes passphrases. The API key comes from `MERAKI_API_KEY` at runtime and must not appear in git, logs, API responses, fixtures, or the browser.
 
 ## Data Collection Boundary
 

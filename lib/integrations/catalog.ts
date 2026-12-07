@@ -33,6 +33,7 @@ export const integrationCatalog: IntegrationCatalogItem[] = [
     category: "Network",
     description: "Cloud-managed clients and usage data",
     id: "network-meraki",
+    liveTestPath: "/api/observations/meraki/test",
     name: "Cisco Meraki",
     status: "shape_ready",
     testPath: "/api/observations/meraki/shape"

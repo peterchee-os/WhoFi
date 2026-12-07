@@ -1,0 +1,9 @@
+{
+  "mac": "02:00:00:00:00:12",
+  "description": "example-phone",
+  "status": "Online",
+  "vlan": "",
+  "pskGroup": "  ",
+  "ssid": "Member WiFi",
+  "recentDeviceConnection": "Wireless"
+}

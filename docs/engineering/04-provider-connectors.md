@@ -233,42 +233,48 @@ Credential note:
 
 ## Cisco Meraki Connector
 
-Meraki should be an exact network module because Redmond uses Cisco Meraki gear.
+Meraki is a read-only network module. The client list is the source of truth for which identity PSK a device used.
 
 Public Cisco Dashboard API notes:
 
-- Meraki provides a Dashboard API for cloud-managed network monitoring and management.
-- `GET /networks/{networkId}/clients` lists clients seen on a network for a timespan.
-- The client list includes MAC, IP, description/user, SSID, status, recent connected device, and sent/received usage.
+- `GET /networks/{networkId}/clients` lists clients for a timespan and can include `pskGroup` (the identity PSK name, never the passphrase) and `vlan`.
 - Cisco documents that this client data is updated at most once every five minutes.
+- `GET /networks/{networkId}/wireless/ssids/{number}/identityPsks` returns each passphrase in clear text. WhoFi does not call it on the normal path. If a payload ever includes `passphrase`, the connector strips it before the value is stored or returned.
+- The organization rate limit is 10 requests per second, with a burst of 30 in 2 seconds. HTTP 429 responses are retried a bounded number of times using `Retry-After`.
 
-Responsibilities:
+What a normalized observation carries:
 
-- authenticate using an operator-scoped Meraki Dashboard API key or OAuth/bearer credential
-- list organizations and networks during setup
-- list clients for the selected Redmond/network scope
-- collect MAC, IP, SSID, recent device/AP, online/offline status, and usage counters
-- normalize usage into WhoFi `rxBytes` and `txBytes`
-- keep API keys write-only in the admin UI
-- handle pagination from Meraki response link headers
+- `observedVlan` from `vlan`
+- `credentialGroup` from `pskGroup`
+- `providerNetworkId` from `MERAKI_NETWORK_ID`
+- `providerSiteId` from optional `MERAKI_SITE_ID`
+- `apId` from the recent device serial, or its MAC when the serial is missing
+- `connectionType` of `wired` or `wireless`
+- `observedAt` from the provider `lastSeen`
+- `collectedAt` from the time WhoFi fetched the row
 
-Expected admin configuration:
+Missing values stay missing. They are not stored as an empty string or zero.
 
-- organization id
-- network id
-- API key or bearer credential, write-only
-- enable/disable toggle
-- test connection
-- last test result/error/timestamp
+Company join:
+
+- A private registry maps `(site, credentialGroup)` and `(site, vlan)` to a company key. See `WHOFI_COMPANY_REGISTRY_PATH` and `config/company-network-registry.example.json`.
+- Attribution is computed when the Meraki snapshot is built. Demo mode uses a fictional registry in code so the UI works without that file.
+- Hostnames are not used as a company signal.
+
+Operator flow:
+
+- Choose Meraki in the source switch, or click Test connection in Settings.
+- Nothing calls Meraki when the page loads.
+- The live test is admin-gated and returns a device count only.
+- A live device load uses `perPage=1000` and a one-day timespan. There is no background poller.
 
 Current implementation state:
 
-- exact normalizer module exists at `lib/providers/meraki.ts`
-- demo-safe shape endpoint exists at `/api/observations/meraki/shape`
-- server-side live test endpoint exists at `/api/observations/meraki/test`
-- Settings integration card can test the normalized output shape
-- live test route is admin-gated and intended for configured operator deployments, not public demos
-- live Meraki API client scaffolding exists for read-only client observations
+- normalizer and client live in `lib/providers/meraki.ts`
+- shape endpoint: `/api/observations/meraki/shape`
+- admin-gated live test: `/api/observations/meraki/test`
+- device and session snapshots accept `source=meraki` behind the same live-source gate as Omada
+- Settings shows Configured, Missing key, Missing network ID, or Error, plus the last successful fetch
 - no production sync scheduler yet
 
 ## Yardi Kube Connector

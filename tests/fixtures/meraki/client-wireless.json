@@ -1,0 +1,19 @@
+{
+  "id": "k0000000000000000001",
+  "mac": "02:00:00:00:00:11",
+  "ip": "192.0.2.21",
+  "description": "example-laptop",
+  "lastSeen": 1787356800,
+  "vlan": "120",
+  "ssid": "Member WiFi",
+  "status": "Online",
+  "usage": {
+    "sent": 1.5,
+    "recv": 4.25
+  },
+  "recentDeviceMac": "02:00:00:00:00:a1",
+  "recentDeviceName": "Example AP-01",
+  "recentDeviceSerial": "Q000-0000-0001",
+  "recentDeviceConnection": "Wireless",
+  "pskGroup": "MB100-EXAMPLE-A-MEMBER"
+}

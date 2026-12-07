@@ -1,0 +1,14 @@
+[
+  {
+    "mac": "02:00:00:00:00:21",
+    "description": "example-page-one",
+    "ip": "192.0.2.41",
+    "status": "Online",
+    "vlan": 120,
+    "pskGroup": "MB100-EXAMPLE-A-MEMBER",
+    "ssid": "Member WiFi",
+    "recentDeviceConnection": "Wireless",
+    "recentDeviceSerial": "Q000-0000-0001",
+    "lastSeen": 1787356800
+  }
+]

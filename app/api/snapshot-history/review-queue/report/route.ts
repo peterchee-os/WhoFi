@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 type SourceFilter = "all" | DeviceSource;
 type SeverityFilter = "all" | SnapshotReviewQueueItem["severity"];
 
-const sourceFilters = new Set<SourceFilter>(["all", "demo", "omada", "omada-pp"]);
+const sourceFilters = new Set<SourceFilter>(["all", "demo", "omada", "omada-pp", "meraki"]);
 const severityFilters = new Set<SeverityFilter>(["all", "warning", "watch"]);
 
 export async function GET(request: NextRequest) {

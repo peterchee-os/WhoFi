@@ -2,7 +2,7 @@ import { demoDevices } from "./demo-data";
 import type { NetworkObservation } from "./providers/types";
 import type { Device, DeviceStatus, RiskState } from "./types";
 
-export type DeviceSource = "demo" | "omada" | "omada-pp";
+export type DeviceSource = "demo" | "omada" | "omada-pp" | "meraki";
 
 export type DeviceSnapshot = {
   count: number;
@@ -41,9 +41,13 @@ export function buildDeviceSnapshotFromObservations(
   source: Exclude<DeviceSource, "demo">,
   observations: NetworkObservation[],
   observedAt = new Date().toISOString(),
-  options: DeviceSnapshotOptions = {}
+  options: DeviceSnapshotOptions = {},
+  decorate?: (device: Device, observation: NetworkObservation) => Device
 ): DeviceSnapshot {
-  const devices = observations.map((observation) => deviceFromObservation(source, observation));
+  const devices = observations.map((observation) => {
+    const device = deviceFromObservation(source, observation);
+    return decorate ? decorate(device, observation) : device;
+  });
 
   return {
     count: devices.length,
@@ -71,7 +75,10 @@ function deviceFromObservation(source: Exclude<DeviceSource, "demo">, observatio
     rxBytes: observation.rxBytes,
     ssid: observation.ssid ?? "Unknown SSID",
     status: inferDeviceStatus(observation),
-    txBytes: observation.txBytes
+    txBytes: observation.txBytes,
+    ...(observation.observedVlan ? { observedVlan: observation.observedVlan } : {}),
+    ...(observation.credentialGroup ? { credentialGroup: observation.credentialGroup } : {}),
+    ...(observation.collectedAt ? { collectedAt: observation.collectedAt } : {})
   };
 }
 

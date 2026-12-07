@@ -1,7 +1,7 @@
 import type { DeviceSnapshot, DeviceSource } from "./device-ledger";
 import type { Device } from "./types";
 
-export type UsageRollupDimension = "ap" | "location" | "ssid";
+export type UsageRollupDimension = "ap" | "company" | "location" | "ssid";
 
 export type UsageRollup = {
   dimension: UsageRollupDimension;
@@ -39,7 +39,8 @@ export function buildSessionSnapshot(deviceSnapshot: DeviceSnapshot): SessionSna
     rollups: [
       ...rollupDevices(devices, "location"),
       ...rollupDevices(devices, "ssid"),
-      ...rollupDevices(devices, "ap")
+      ...rollupDevices(devices, "ap"),
+      ...rollupDevices(devices, "company")
     ],
     source: deviceSnapshot.source,
     totals
@@ -98,7 +99,15 @@ function getDimensionLabel(device: Device | undefined, dimension: UsageRollupDim
   if (!device) return "Unknown";
   if (dimension === "ap") return device.apName || "Unknown AP";
   if (dimension === "ssid") return device.ssid || "Unknown SSID";
+  if (dimension === "company") return companyRollupLabel(device);
   return device.location || "Unknown location";
+}
+
+function companyRollupLabel(device: Device) {
+  const attribution = device.companyAttribution;
+  if (!attribution || attribution.status === "unknown") return "Unknown";
+  if (attribution.status === "unmapped") return "Unmapped";
+  return attribution.companyDisplay || "Unknown";
 }
 
 function totalBytes(device: Device) {
