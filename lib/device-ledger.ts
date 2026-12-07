@@ -71,7 +71,10 @@ function deviceFromObservation(source: Exclude<DeviceSource, "demo">, observatio
     rxBytes: observation.rxBytes,
     ssid: observation.ssid ?? "Unknown SSID",
     status: inferDeviceStatus(observation),
-    txBytes: observation.txBytes
+    txBytes: observation.txBytes,
+    ...(observation.observedVlan ? { observedVlan: observation.observedVlan } : {}),
+    ...(observation.credentialGroup ? { credentialGroup: observation.credentialGroup } : {}),
+    ...(observation.collectedAt ? { collectedAt: observation.collectedAt } : {})
   };
 }
 

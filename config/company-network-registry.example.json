@@ -1,0 +1,26 @@
+{
+  "entries": [
+    {
+      "site": "example-site",
+      "provider": "meraki",
+      "credentialGroup": "MB100-EXAMPLE-A-MEMBER",
+      "vlan": "120",
+      "companyKey": "yardi-example-a",
+      "companyDisplay": "Example Tenant A",
+      "companyShort": "Example A",
+      "validFrom": "2026-12-01",
+      "validTo": null
+    },
+    {
+      "site": "example-site",
+      "provider": "meraki",
+      "credentialGroup": "MB200-EXAMPLE-B-MEMBER",
+      "vlan": "130",
+      "companyKey": "yardi-example-b",
+      "companyDisplay": "Example Tenant B",
+      "companyShort": "Example B",
+      "validFrom": "2026-12-01",
+      "validTo": null
+    }
+  ]
+}

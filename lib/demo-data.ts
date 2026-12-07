@@ -1,3 +1,4 @@
+import { attributeDemoCompany } from "./demo-company";
 import type { Alert, Device, Profile } from "./types";
 
 const now = Date.now();
@@ -48,7 +49,7 @@ export const demoProfiles: Profile[] = [
   }
 ];
 
-export const demoDevices: Device[] = [
+const demoDeviceRecords: Device[] = [
   {
     id: "dev-lina-laptop",
     mac: "02:11:22:33:44:10",
@@ -64,7 +65,9 @@ export const demoDevices: Device[] = [
     lastSeen: minutesAgo(4),
     rxBytes: 1_950_000_000,
     txBytes: 420_000_000,
-    burstScore: 18
+    burstScore: 18,
+    observedVlan: "120",
+    credentialGroup: "MB100-EXAMPLE-A-MEMBER"
   },
   {
     id: "dev-agent-runner",
@@ -98,7 +101,9 @@ export const demoDevices: Device[] = [
     rxBytes: 19_200_000_000,
     txBytes: 11_600_000_000,
     burstScore: 91,
-    privateMacSuspected: true
+    privateMacSuspected: true,
+    observedVlan: "199",
+    credentialGroup: "MB999-UNKNOWN-MEMBER"
   },
   {
     id: "dev-river-phone",
@@ -116,7 +121,8 @@ export const demoDevices: Device[] = [
     rxBytes: 540_000_000,
     txBytes: 88_000_000,
     burstScore: 7,
-    privateMacSuspected: true
+    privateMacSuspected: true,
+    credentialGroup: "MB200-EXAMPLE-B-MEMBER"
   },
   {
     id: "dev-foundry-build",
@@ -133,7 +139,9 @@ export const demoDevices: Device[] = [
     lastSeen: minutesAgo(2),
     rxBytes: 6_900_000_000,
     txBytes: 1_400_000_000,
-    burstScore: 45
+    burstScore: 45,
+    observedVlan: "130",
+    credentialGroup: "MB100-EXAMPLE-A-MEMBER"
   },
   {
     id: "dev-frontdesk-ipad",
@@ -150,9 +158,19 @@ export const demoDevices: Device[] = [
     lastSeen: minutesAgo(1),
     rxBytes: 180_000_000,
     txBytes: 42_000_000,
-    burstScore: 2
+    burstScore: 2,
+    observedVlan: "140"
   }
 ];
+
+export const demoDevices: Device[] = demoDeviceRecords.map((device) => ({
+  ...device,
+  collectedAt: device.lastSeen,
+  companyAttribution: attributeDemoCompany({
+    credentialGroup: device.credentialGroup,
+    vlan: device.observedVlan
+  })
+}));
 
 export const demoAlerts: Alert[] = [
   {

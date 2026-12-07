@@ -1,3 +1,5 @@
+import type { CompanyAttribution } from "./attribution/company-attribution";
+
 export type ProfileType =
   | "guest"
   | "event_attendee"
@@ -56,6 +58,10 @@ export type Device = {
   txBytes: number;
   burstScore: number;
   privateMacSuspected?: boolean;
+  observedVlan?: string;
+  credentialGroup?: string;
+  collectedAt?: string;
+  companyAttribution?: CompanyAttribution;
 };
 
 export type Alert = {

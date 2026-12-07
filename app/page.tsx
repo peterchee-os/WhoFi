@@ -25,6 +25,9 @@ import {
   Wifi,
   type LucideIcon
 } from "lucide-react";
+import { CompanyBadge } from "@/components/CompanyBadge";
+import { CompanyDetails } from "@/components/CompanyDetails";
+import { DeviceFilters, emptyDeviceFilters, matchesDeviceFilters, type DeviceFilterState } from "@/components/DeviceFilters";
 import { StatusBadge } from "@/components/StatusBadge";
 import { demoAlerts, demoDevices, demoProfiles } from "@/lib/demo-data";
 import { formatBytes, formatRelativeTime, percent } from "@/lib/format";
@@ -382,6 +385,8 @@ export default function Home() {
   const snapshotReviewPolicyImportRef = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState<View>("dashboard");
   const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<DeviceFilterState>(emptyDeviceFilters);
+  const [filtersReady, setFiltersReady] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState("dev-unknown-burst");
   const [deviceSnapshotSource, setDeviceSnapshotSource] = useState<DeviceSnapshotSource>("demo");
   const [liveSourceToken, setLiveSourceToken] = useState("");
@@ -436,6 +441,36 @@ export default function Home() {
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [stateLoaded, setStateLoaded] = useState(false);
   const [notice, setNotice] = useState("Ready");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextQuery = params.get("q");
+    if (nextQuery) setQuery(nextQuery);
+    setFilters({
+      company: params.get("company") || "all",
+      network: params.get("network") || "all",
+      status: params.get("status") || "all",
+      vlan: params.get("vlan") || "all"
+    });
+    setFiltersReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    const params = new URLSearchParams(window.location.search);
+    const writeParam = (key: string, value: string, empty = "all") => {
+      if (!value || value === empty) params.delete(key);
+      else params.set(key, value);
+    };
+    writeParam("company", filters.company);
+    writeParam("vlan", filters.vlan);
+    writeParam("network", filters.network);
+    writeParam("status", filters.status);
+    writeParam("q", query.trim(), "");
+    const next = params.toString();
+    const url = `${window.location.pathname}${next ? `?${next}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", url);
+  }, [filters, filtersReady, query]);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(reviewStateKey);
@@ -688,26 +723,11 @@ export default function Home() {
   const ignoredProfileSuggestionCount = allProfileSuggestionQueue.length - profileSuggestionQueue.length;
 
   const filteredDevices = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    if (!normalizedQuery) return devices;
-
     return devices.filter((device) => {
       const profile = device.profileId ? profileById.get(device.profileId) : undefined;
-      return [
-        device.hostname,
-        device.mac,
-        device.ip,
-        device.ssid,
-        device.apName,
-        device.status,
-        device.riskState,
-        profile?.displayName,
-        profile?.organizationName
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedQuery));
+      return matchesDeviceFilters(device, filters, query, [profile?.displayName, profile?.organizationName]);
     });
-  }, [devices, profileById, query]);
+  }, [devices, filters, profileById, query]);
 
   const title = viewTitles[activeView];
   const selectedDevice = devices.find((device) => device.id === selectedDeviceId) ?? devices[0];
@@ -1971,6 +1991,9 @@ export default function Home() {
             profileSuggestionQueue={profileSuggestionQueue}
             activity={activity}
             alerts={alerts}
+            filters={filters}
+            onFiltersChange={setFilters}
+            optionDevices={devices}
             resolutionByDeviceId={resolutionByDeviceId}
             selectedDevice={selectedDevice}
             selectedDeviceId={selectedDeviceId}
@@ -1992,6 +2015,9 @@ export default function Home() {
             profileById={profileById}
             profiles={profiles}
             profileSuggestionQueue={profileSuggestionQueue}
+            filters={filters}
+            onFiltersChange={setFilters}
+            optionDevices={devices}
             resolutionByDeviceId={resolutionByDeviceId}
             selectedDeviceId={selectedDeviceId}
           />
@@ -2239,6 +2265,9 @@ function DashboardView({
   profileById,
   profiles,
   profileSuggestionQueue,
+  filters,
+  onFiltersChange,
+  optionDevices,
   resolutionByDeviceId,
   selectedDevice,
   selectedDeviceId
@@ -2246,6 +2275,7 @@ function DashboardView({
   activity: ActivityEntry[];
   alerts: Alert[];
   devices: Device[];
+  filters: DeviceFilterState;
   ignoredProfileSuggestionCount: number;
   maxUsage: number;
   onAssignDevice: (deviceId: string, profileId: string) => void;
@@ -2256,7 +2286,9 @@ function DashboardView({
   onRestoreIgnoredSuggestions: () => void;
   onSelectDevice: (deviceId: string) => void;
   onSetAlertStatus: (alertId: string, status: AlertStatus) => void;
+  onFiltersChange: (filters: DeviceFilterState) => void;
   onSetDeviceRisk: (deviceId: string, riskState: RiskState) => void;
+  optionDevices: Device[];
   ownerMix: Array<{ label: string; value: number }>;
   profileById: Map<string, Profile>;
   profiles: Profile[];
@@ -2268,13 +2300,14 @@ function DashboardView({
   return (
     <section className="content-grid">
       <DeviceLedger
-        devices={devices}
         compact
+        devices={devices}
+        filters={filters}
         maxUsage={maxUsage}
+        onFiltersChange={onFiltersChange}
         onSelectDevice={onSelectDevice}
-        resolutionByDeviceId={resolutionByDeviceId}
+        optionDevices={optionDevices}
         selectedDeviceId={selectedDeviceId}
-        profileById={profileById}
       />
 
       <div className="side-stack">
@@ -2321,10 +2354,14 @@ function DevicesView({
   profileById,
   profiles,
   profileSuggestionQueue,
+  filters,
+  onFiltersChange,
+  optionDevices,
   resolutionByDeviceId,
   selectedDeviceId
 }: {
   devices: Device[];
+  filters: DeviceFilterState;
   ignoredProfileSuggestionCount: number;
   maxUsage: number;
   onAssignDevice: (deviceId: string, profileId: string) => void;
@@ -2333,8 +2370,10 @@ function DevicesView({
   onExportSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onIgnoreSuggestions: (items: ProfileSuggestionQueueItem[]) => void;
   onRestoreIgnoredSuggestions: () => void;
+  onFiltersChange: (filters: DeviceFilterState) => void;
   onSelectDevice: (deviceId: string) => void;
   onSetDeviceRisk: (deviceId: string, riskState: RiskState) => void;
+  optionDevices: Device[];
   profileById: Map<string, Profile>;
   profiles: Profile[];
   profileSuggestionQueue: ProfileSuggestionQueueItem[];
@@ -2347,10 +2386,11 @@ function DevicesView({
     <section className="content-grid detail-layout">
       <DeviceLedger
         devices={devices}
+        filters={filters}
         maxUsage={maxUsage}
+        onFiltersChange={onFiltersChange}
         onSelectDevice={onSelectDevice}
-        profileById={profileById}
-        resolutionByDeviceId={resolutionByDeviceId}
+        optionDevices={optionDevices}
         selectedDeviceId={selectedDeviceId}
       />
       <div className="side-stack">
@@ -4442,30 +4482,35 @@ function CsvImportPreview({
 }
 
 function DeviceLedger({
-  devices,
   compact = false,
+  devices,
+  filters,
   maxUsage,
+  onFiltersChange,
   onSelectDevice,
-  profileById,
-  resolutionByDeviceId,
+  optionDevices,
   selectedDeviceId
 }: {
-  devices: Device[];
   compact?: boolean;
+  devices: Device[];
+  filters: DeviceFilterState;
   maxUsage: number;
+  onFiltersChange: (filters: DeviceFilterState) => void;
   onSelectDevice: (deviceId: string) => void;
-  profileById: Map<string, Profile>;
-  resolutionByDeviceId: Map<string, DeviceResolution>;
+  optionDevices: Device[];
   selectedDeviceId: string;
 }) {
   const shownDevices = compact ? devices.slice(0, 6) : devices;
+  const countLabel = compact && devices.length > shownDevices.length
+    ? `${shownDevices.length} of ${devices.length} current clients.`
+    : `${devices.length} current clients.`;
 
   return (
     <div className="panel">
       <div className="panel-header">
         <div>
           <h3>Device Ledger</h3>
-          <p>{shownDevices.length} current clients.</p>
+          <p>{countLabel}</p>
         </div>
         <StatusBadge
           state={
@@ -4476,25 +4521,26 @@ function DeviceLedger({
         />
       </div>
 
+      <DeviceFilters compact={compact} devices={optionDevices} filters={filters} onChange={onFiltersChange} />
+
       <div className="table-scroll ledger-scroll">
         <table className="device-table ledger-table">
         <thead>
           <tr>
-            <th style={{ width: "22%" }}>Device</th>
-            <th style={{ width: "18%" }}>Owner</th>
-            <th style={{ width: "16%" }}>Network</th>
-            <th style={{ width: "16%" }}>Usage</th>
-            <th style={{ width: "24%" }}>Signal</th>
+            <th style={{ width: "24%" }}>Device</th>
+            <th style={{ width: "24%" }}>Company</th>
+            <th style={{ width: "18%" }}>Network</th>
+            <th style={{ width: "14%" }}>Usage</th>
+            <th style={{ width: "16%" }}>Signal</th>
             <th className="chevron-column" style={{ width: "4%" }} aria-label="Open" />
           </tr>
         </thead>
         <tbody>
           {shownDevices.map((device) => {
-            const profile = device.profileId ? profileById.get(device.profileId) : undefined;
-            const resolution = resolutionByDeviceId.get(device.id);
-            const suggestedProfile = !profile && resolution?.profileId ? profileById.get(resolution.profileId) : undefined;
             const usage = device.rxBytes + device.txBytes;
             const selected = selectedDeviceId === device.id;
+            const company = device.companyAttribution?.companyDisplay ?? "—";
+            const vlan = device.companyAttribution?.vlan ?? device.observedVlan;
 
             return (
               <tr
@@ -4521,17 +4567,14 @@ function DeviceLedger({
                 </td>
                 <td>
                   <div className="device-name">
-                    <strong>{profile?.displayName ?? suggestedProfile?.displayName ?? "Unclaimed"}</strong>
-                    <span>
-                      {profile?.organizationName ?? suggestedProfile?.organizationName ?? (suggestedProfile ? "Suggested profile" : "No profile yet")}
-                      {resolution ? ` · ${resolution.confidence} ${resolution.confidenceScore}%` : ""}
-                    </span>
+                    <strong title={company}>{company}</strong>
+                    {device.companyAttribution ? <CompanyBadge status={device.companyAttribution.status} /> : <span>—</span>}
                   </div>
                 </td>
                 <td>
                   <div className="device-name">
                     <strong title={device.ssid}>{device.ssid}</strong>
-                    <span title={device.apName}>{device.apName}</span>
+                    <span>{vlan ? `VLAN ${vlan}` : "No VLAN"}</span>
                   </div>
                 </td>
                 <td>
@@ -4604,6 +4647,8 @@ function DeviceInspector({
           <strong>{profile?.displayName ?? suggestedProfile?.displayName ?? "Unclaimed"}</strong>
           <span>{profile?.organizationName ?? suggestedProfile?.organizationName ?? "No owner assigned"}</span>
         </div>
+
+        <CompanyDetails device={device} />
 
         {!profile && suggestedProfile ? (
           <div className="suggestion-box">

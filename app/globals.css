@@ -495,6 +495,10 @@ textarea {
   padding-right: 10px;
 }
 
+.ledger-table .badge {
+  white-space: normal;
+}
+
 .ledger-row {
   cursor: pointer;
 }
@@ -599,6 +603,80 @@ textarea {
 .badge.known_agent {
   background: #dbeafe;
   color: var(--blue);
+}
+
+.company-badge {
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.company-badge.match {
+  background: #e7f5ec;
+  color: var(--green);
+}
+
+.company-badge.partial {
+  background: #fff3d7;
+  color: var(--amber);
+}
+
+.company-badge.conflict {
+  background: #fee2e2;
+  color: var(--red);
+}
+
+.company-badge.neutral {
+  background: #e6ebe7;
+  color: var(--slate);
+}
+
+.filter-panel {
+  display: grid;
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-field {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 4px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.company-block {
+  display: grid;
+  gap: 8px;
+}
+
+.company-reason {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .usage-bar {
