@@ -476,8 +476,37 @@ textarea {
   scrollbar-gutter: stable;
 }
 
+@media (min-width: 1041px) {
+  .ledger-scroll {
+    overflow-x: hidden;
+    scrollbar-gutter: auto;
+  }
+}
+
 .ledger-table {
-  min-width: 980px;
+  min-width: 0;
+  width: 100%;
+}
+
+.ledger-table th,
+.ledger-table td {
+  overflow: hidden;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.ledger-row {
+  cursor: pointer;
+}
+
+.ledger-row:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+
+.row-chevron {
+  display: block;
+  margin-left: auto;
 }
 
 .delivery-table {
@@ -503,17 +532,12 @@ textarea {
   min-width: 0;
 }
 
-.ledger-table .action-column,
-.ledger-table td:last-child {
-  width: 88px;
-  padding-left: 12px;
-  padding-right: 18px;
-  text-align: center;
-}
-
-.ledger-table .table-action {
-  margin-left: auto;
-  margin-right: auto;
+.ledger-table .chevron-column {
+  width: 36px;
+  padding-left: 0;
+  padding-right: 12px;
+  text-align: right;
+  color: var(--muted);
 }
 
 .device-table tr.selected-row td {
@@ -1628,6 +1652,10 @@ textarea {
 
   .ledger-table {
     min-width: 0;
+  }
+
+  .ledger-scroll {
+    overflow-x: auto;
   }
 
   .device-table {

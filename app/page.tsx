@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Ban,
   Check,
+  ChevronRight,
   Download,
   Eye,
   Gauge,
@@ -4475,16 +4476,16 @@ function DeviceLedger({
         />
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll ledger-scroll">
         <table className="device-table ledger-table">
         <thead>
           <tr>
-            <th style={{ width: "27%" }}>Device</th>
-            <th style={{ width: "19%" }}>Owner</th>
-            <th style={{ width: "18%" }}>Network</th>
-            <th style={{ width: "17%" }}>Usage</th>
-            <th style={{ width: "15%" }}>Signal</th>
-              <th className="action-column" aria-label="Inspect" />
+            <th style={{ width: "22%" }}>Device</th>
+            <th style={{ width: "18%" }}>Owner</th>
+            <th style={{ width: "16%" }}>Network</th>
+            <th style={{ width: "16%" }}>Usage</th>
+            <th style={{ width: "24%" }}>Signal</th>
+            <th className="chevron-column" style={{ width: "4%" }} aria-label="Open" />
           </tr>
         </thead>
         <tbody>
@@ -4493,13 +4494,29 @@ function DeviceLedger({
             const resolution = resolutionByDeviceId.get(device.id);
             const suggestedProfile = !profile && resolution?.profileId ? profileById.get(resolution.profileId) : undefined;
             const usage = device.rxBytes + device.txBytes;
+            const selected = selectedDeviceId === device.id;
 
             return (
-              <tr className={selectedDeviceId === device.id ? "selected-row" : ""} key={device.id}>
+              <tr
+                aria-selected={selected}
+                className={selected ? "ledger-row selected-row" : "ledger-row"}
+                key={device.id}
+                onClick={(event) => {
+                  if (event.target instanceof Element && event.target.closest("button, a")) return;
+                  onSelectDevice(device.id);
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onSelectDevice(device.id);
+                }}
+                tabIndex={0}
+              >
                 <td>
                   <div className="device-name">
-                    <strong>{device.hostname}</strong>
-                    <span>{device.mac} · <RelativeTime value={device.lastSeen} /></span>
+                    <strong title={device.hostname}>{device.hostname}</strong>
+                    <span title={device.mac}>{device.mac} · <RelativeTime value={device.lastSeen} /></span>
                   </div>
                 </td>
                 <td>
@@ -4513,8 +4530,8 @@ function DeviceLedger({
                 </td>
                 <td>
                   <div className="device-name">
-                    <strong>{device.ssid}</strong>
-                    <span>{device.apName}</span>
+                    <strong title={device.ssid}>{device.ssid}</strong>
+                    <span title={device.apName}>{device.apName}</span>
                   </div>
                 </td>
                 <td>
@@ -4531,10 +4548,8 @@ function DeviceLedger({
                     {device.privateMacSuspected ? <span className="badge watch">Private MAC</span> : null}
                   </div>
                 </td>
-                <td>
-                  <button className="icon-button table-action" onClick={() => onSelectDevice(device.id)} title="Inspect">
-                    <Eye size={16} />
-                  </button>
+                <td className="chevron-column">
+                  <ChevronRight aria-hidden="true" className="row-chevron" size={16} />
                 </td>
               </tr>
             );
