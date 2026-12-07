@@ -6,7 +6,7 @@ Current providers:
 
 - `demo`: converts local demo devices into normalized observations
 - `omada`: read-only Essentials client-list scaffold plus snapshot normalizer
-- `meraki`: Dashboard API read-only client-list scaffold plus snapshot normalizer
+- `meraki`: read-only Dashboard API client list, including VLAN, identity PSK group name, AP, and connection type
 
 ## Rules
 
@@ -63,18 +63,21 @@ The Omada compare endpoint calls both the TypeScript connector and the optional 
 GET /api/devices?source=demo
 GET /api/devices?source=omada
 GET /api/devices?source=omada-pp
+GET /api/devices?source=meraki
 GET /api/sessions?source=demo
 GET /api/sessions?source=omada
 GET /api/sessions?source=omada-pp
+GET /api/sessions?source=meraki
 ```
 
 Returns WhoFi `Device` rows from a selected observation source:
 
-- `demo`: public-safe fixture devices
+- `demo`: public-safe fixture devices, including fictional company attribution
 - `omada`: TypeScript Omada connector
-- `omada-pp`: optional Printing Press CLI bridge
+- `omada-pp`: optional Printing Press CLI bridge, loaded from Settings rather than the source switch
+- `meraki`: read-only Meraki client list joined to the company registry
 
-The dashboard source switcher uses this endpoint to keep demo mode as the default while allowing an operator to explicitly load configured Omada or Omada Printing Press live snapshots.
+The dashboard source switch is Demo / Omada / Meraki. Demo is the default. Omada and Meraki stay disabled until `WHOFI_ENABLE_LIVE_DEVICE_SOURCES=true`. Missing Meraki config returns `409` with `Meraki isn't set up: API key or network ID missing`. Fetch failures return `502` with a redacted error. The ledger shows that message instead of a blank table.
 
 Live network sources are disabled unless `WHOFI_ENABLE_LIVE_DEVICE_SOURCES=true`. Demo mode remains available without that flag. The dashboard source switcher reads provider status and disables live source buttons while the gate is off.
 
@@ -84,4 +87,21 @@ Set `WHOFI_VERIFICATION_CLIENT_MAC` and optional `WHOFI_VERIFICATION_CLIENT_LABE
 
 This endpoint is the public API boundary the dashboard should use before real database persistence exists. Live sources return MAC/IP/host fields from the configured controller, so production deployments should protect this endpoint behind normal app authentication before exposing real tenant networks.
 
-`/api/sessions` uses the same source, live-gate, and token rules as `/api/devices`, then returns aggregate usage rollups by location, SSID, and AP.
+`/api/sessions` uses the same source, live-gate, and token rules as `/api/devices`, then returns aggregate usage rollups by location, SSID, AP, and company.
+
+The Meraki live test returns a count and provider ids only. It does not return client MACs, IPs, or the API key. Settings calls it only when an operator clicks Test connection.
+
+## Company registry
+
+WhoFi maps a site plus identity PSK name (`credentialGroup`) and VLAN to a company. The private file defaults to `.whofi/company-network-registry.json` and can be moved with `WHOFI_COMPANY_REGISTRY_PATH`. `config/company-network-registry.example.json` shows the shape with fictional companies. The file holds names and ids only. A field named like `passphrase`, `password`, or `psk` is rejected.
+
+Matching uses the registry. It does not parse `MB<MAILBOX_CODE>-<COMPANY_SHORT>-<ROLE>` names, and it does not assign a company from a hostname. Statuses:
+
+- `match`: password group and VLAN name the same company
+- `vlan_only`: only the VLAN is in the registry
+- `credential_only`: only the password group is in the registry
+- `conflict`: the two sides name different companies
+- `unmapped`: a VLAN or password group was reported, but neither is in the registry
+- `unknown`: the provider reported neither
+
+The UI shows the short company name. Conflict and unmapped devices appear in Company review. Their count is included in Review signals.

@@ -10,7 +10,7 @@ Latest completed slices:
 
 - engineering docs for product shape, architecture, data model, connectors, deployment, security, roadmap, prior art, automation-like detection, notifications, and Resend email
 - clean dashboard focused on devices, owners, bandwidth, alerts, and progressive profiles
-- functional navigation: Dashboard, Devices, Usage, Profiles, Alerts, Settings
+- functional navigation: Dashboard, Devices, Companies, Usage, Profiles, Alerts, Settings
 - search across device, owner, profile, and network fields
 - Settings CSV/TSV roster preview and local active-profile import for demo/small-event workflows
 - Profiles source filters plus imported CSV roster export/clear actions
@@ -18,7 +18,8 @@ Latest completed slices:
 - Profiles JSON operator review package export/import with preview/confirm for imported profiles, owner bindings, status/risk overrides, and ignored profile suggestions
 - profile-link suggestions from hostname/person/org evidence with inspector `Assign Suggested`, Dashboard/Devices queue review, source filters, visible-batch assignment/ignore/export, ignored false-positive persistence, and restore ignored action
 - device inspection panel
-- dashboard source switcher for Demo, Omada, and optional Omada Printing Press CLI snapshots
+- dashboard source switcher for Demo, Omada, and Meraki; Omada (CLI) lives in Settings
+- company, VLAN, and match-status columns, filters, Company review, and a Companies view driven by demo data or a private registry
 - Usage view with current snapshot totals, source-filtered recent history, local retention counts and manual pruning, source-filtered JSON archive export/import with dry-run preview and confirm, snapshot trend metrics and Markdown trend reports, tunable/exportable/importable review policy thresholds, open capture review queue with workload counts, stored capture detail, selected-capture JSON/Markdown export, stored-capture replay, review notes, reviewed state, single-capture deletion, previous-capture deltas, explicit same-source comparison baselines, new/missing device movement, generated review-signal hints, and rollups by location, SSID, and AP
 - local file-backed snapshot audit history at `.whofi/snapshot-history.json`, with configurable bounded full captures and `WHOFI_SNAPSHOT_HISTORY_PATH` override
 - local file-backed snapshot review policy at `.whofi/snapshot-review-policy.json`, with `WHOFI_SNAPSHOT_REVIEW_POLICY_PATH` override
@@ -55,17 +56,13 @@ The UI intentionally avoids visible product-mode tabs such as event/coworking/ho
 
 ## Current Repo State
 
-Expected path:
+Clone the public repo and work in that checkout. There is no fixed local path.
 
 ```text
-/Users/peterchee/.openclaw/workspace-dev-ava/WhoFi
+git clone https://github.com/peterchee-os/WhoFi.git
 ```
 
-Expected branch:
-
-```text
-main
-```
+Expected branch for this work is a feature branch stacked on `main`. The round "N" badge in the corner during `next dev` is the Next.js dev indicator. It is not part of the product and does not appear in `next start`.
 
 Check current local commits with:
 
@@ -93,9 +90,10 @@ Note: `next dev` may update `next-env.d.ts` to reference `.next/dev/types/...`. 
 Run:
 
 ```text
-cd /Users/peterchee/.openclaw/workspace-dev-ava/WhoFi
 git status --short --branch
 npm install
+npm test
+npm run lint
 npm run build
 npm run dev
 ```

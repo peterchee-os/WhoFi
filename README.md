@@ -46,7 +46,9 @@ WhoFi should support:
 - hosted/self-hosted production mode with a persistent database, scheduled collectors, alerts, and optional captive portal
 - optional collector mode for networks where the WiFi controller is only reachable from inside the coworking LAN
 
-The current demo app includes device review, source switching, local CSV roster import, notification settings, provider readiness, usage rollups by location/SSID/AP, selectable local snapshot audit history, and optional admin authentication for hosted/live-network use.
+The current demo app includes device review, company and VLAN match status, a Companies view, source switching for Demo / Omada / Meraki, local CSV roster import, notification settings, provider readiness, usage rollups by location/SSID/AP/company, selectable local snapshot audit history, and optional admin authentication for hosted/live-network use.
+
+Demo devices use fictional companies so the company UI can be reviewed without a live controller. A private registry at `.whofi/company-network-registry.json` is how a deployment maps password-group names and VLANs to companies. See `config/company-network-registry.example.json`. The round "N" badge while `npm run dev` is running is the Next.js development indicator, not part of WhoFi.
 
 ## Local Roster Import
 
@@ -95,6 +97,18 @@ Do not commit:
 - private deployment config
 
 Real deployments should inject secrets through environment variables or a private deployment overlay.
+
+## Development
+
+```text
+npm install
+npm test
+npm run lint
+npm run build
+npm run dev
+```
+
+`npm test` runs fixture tests with mocked network calls. `npm run test:ui` runs Playwright against demo mode. Do not put API keys, real MAC addresses, real IP addresses, or real company names in fixtures or screenshots.
 
 ## Engineering Docs
 
