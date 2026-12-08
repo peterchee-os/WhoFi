@@ -1,5 +1,3 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
 import type { DeviceSnapshot } from "./device-ledger";
 import { buildSessionSnapshot } from "./session-rollups";
 import {
@@ -307,31 +305,13 @@ async function previewSnapshotArchiveImport(
 }
 
 async function readSnapshotHistoryFile(env: NodeJS.ProcessEnv): Promise<SnapshotHistoryFile> {
-  try {
-    const raw = await readFile(/* turbopackIgnore: true */ getSnapshotHistoryPath(env), "utf8");
-    const parsed = JSON.parse(raw) as Partial<SnapshotHistoryFile> | SnapshotHistoryEntry[];
-    const entries = Array.isArray(parsed) ? parsed : parsed.entries;
-    const captures = Array.isArray(parsed) ? [] : parsed.captures;
-    return {
-      captures: Array.isArray(captures) ? captures.filter(isSnapshotCaptureRecord) : [],
-      entries: Array.isArray(entries) ? entries.filter(isSnapshotHistoryEntry) : []
-    };
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return { captures: [], entries: [] };
-    throw error;
-  }
-}
-
-function getSnapshotHistoryPath(env: NodeJS.ProcessEnv) {
-  return env.WHOFI_SNAPSHOT_HISTORY_PATH || join(process.cwd(), ".whofi", "snapshot-history.json");
+  const { openStores } = await import("./store");
+  return (await openStores(env)).snapshots.read();
 }
 
 async function writeSnapshotHistoryFile(file: SnapshotHistoryFile, env: NodeJS.ProcessEnv) {
-  const filePath = getSnapshotHistoryPath(env);
-  await mkdir(dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.tmp`;
-  await writeFile(/* turbopackIgnore: true */ tmpPath, `${JSON.stringify(file, null, 2)}\n`, "utf8");
-  await rename(/* turbopackIgnore: true */ tmpPath, filePath);
+  const { openStores } = await import("./store");
+  await (await openStores(env)).snapshots.write(file);
 }
 
 function dedupeHistoryEntries(entries: SnapshotHistoryEntry[]) {
@@ -405,10 +385,6 @@ function countArchiveSources(captures: SnapshotCaptureRecord[], entries: Snapsho
     counts[entry.source] = (counts[entry.source] ?? 0) + 1;
   }
   return counts;
-}
-
-function isNodeError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && "code" in error;
 }
 
 function parseBoundedLimit(value: string | undefined, fallback: number, max: number) {
