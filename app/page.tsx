@@ -286,6 +286,34 @@ const deviceSourceOptions: Array<{ id: DeviceSnapshotSource; label: string }> = 
 
 const reviewStateKey = "whofi.demo.reviewState";
 
+function sharedReviewPayload(state: {
+  activity: ActivityEntry[];
+  alertStatusOverrides: Record<string, AlertStatus>;
+  emailDeliveries: EmailDelivery[];
+  ignoredCompanyReviewIds: string[];
+  ignoredProfileSuggestionIds: string[];
+  importedProfiles: Profile[];
+  notificationSettings: NotificationSettings;
+  profileOverrides: Record<string, string | undefined>;
+  riskOverrides: Record<string, RiskState>;
+  statusOverrides: Record<string, DeviceStatus>;
+}) {
+  return {
+    activity: state.activity,
+    alertStatusOverrides: state.alertStatusOverrides,
+    emailDeliveries: state.emailDeliveries,
+    ignoredCompanyReviewIds: state.ignoredCompanyReviewIds,
+    ignoredProfileSuggestionIds: state.ignoredProfileSuggestionIds,
+    importedProfiles: state.importedProfiles,
+    notificationSettings: state.notificationSettings,
+    profileOverrides: Object.fromEntries(
+      Object.entries(state.profileOverrides).filter((entry): entry is [string, string] => Boolean(entry[1]))
+    ),
+    riskOverrides: state.riskOverrides,
+    statusOverrides: state.statusOverrides
+  };
+}
+
 const viewTitles: Record<View, { title: string; subtitle: string }> = {
   dashboard: {
     title: "WiFi Identity Ledger",
@@ -457,6 +485,9 @@ export default function Home() {
   });
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [stateLoaded, setStateLoaded] = useState(false);
+  const lastSavedReviewRef = useRef("");
+  const reviewRevisionsRef = useRef<Record<string, string>>({});
+  const reviewSharedRef = useRef(false);
   const [notice, setNotice] = useState("Ready");
 
   useEffect(() => {
@@ -490,10 +521,19 @@ export default function Home() {
   }, [filters, filtersReady, query]);
 
   useEffect(() => {
+    let cancelled = false;
     const stored = window.localStorage.getItem(reviewStateKey);
+    let parsed: Partial<ReviewState> | undefined;
     if (stored) {
       try {
-        const parsed = JSON.parse(stored) as Partial<ReviewState>;
+        parsed = JSON.parse(stored) as Partial<ReviewState>;
+      } catch {
+        window.localStorage.removeItem(reviewStateKey);
+      }
+    }
+
+    const applyLocal = () => {
+      if (parsed) {
         setActivity(parsed.activity ?? []);
         setAlertStatusOverrides(parsed.alertStatusOverrides ?? {});
         setEmailDeliveries(parsed.emailDeliveries ?? seededEmailDeliveries);
@@ -505,27 +545,71 @@ export default function Home() {
         setRiskOverrides(parsed.riskOverrides ?? {});
         setSnapshotHistory(parsed.snapshotHistory ?? []);
         setStatusOverrides(parsed.statusOverrides ?? {});
-      } catch {
-        window.localStorage.removeItem(reviewStateKey);
+      } else {
+        const observedAt = new Date().toISOString();
+        setActivity([
+          {
+            id: "initial",
+            message: "Demo snapshot loaded",
+            timestamp: observedAt
+          }
+        ]);
+        setSnapshotHistory([createSnapshotHistoryEntry("demo", demoDevices, observedAt)]);
       }
-    } else {
-      const observedAt = new Date().toISOString();
-      setActivity([
-        {
-          id: "initial",
-          message: "Demo snapshot loaded",
-          timestamp: observedAt
+      reviewSharedRef.current = false;
+      setStateLoaded(true);
+    };
+
+    fetch("/api/review-state")
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((payload) => {
+        if (cancelled) return;
+        if (payload?.shared && payload.state) {
+          const notificationSettings = mergeNotificationSettings(payload.state.notificationSettings);
+          const body = sharedReviewPayload({
+            activity: payload.state.activity ?? [],
+            alertStatusOverrides: payload.state.alertStatusOverrides ?? {},
+            emailDeliveries: payload.state.emailDeliveries ?? [],
+            ignoredCompanyReviewIds: payload.state.ignoredCompanyReviewIds ?? [],
+            ignoredProfileSuggestionIds: payload.state.ignoredProfileSuggestionIds ?? [],
+            importedProfiles: payload.state.importedProfiles ?? [],
+            notificationSettings,
+            profileOverrides: payload.state.profileOverrides ?? {},
+            riskOverrides: payload.state.riskOverrides ?? {},
+            statusOverrides: payload.state.statusOverrides ?? {}
+          });
+          lastSavedReviewRef.current = JSON.stringify(body);
+          reviewRevisionsRef.current = payload.revisions ?? {};
+          reviewSharedRef.current = true;
+          setActivity(body.activity);
+          setAlertStatusOverrides(body.alertStatusOverrides);
+          setEmailDeliveries(body.emailDeliveries);
+          setIgnoredCompanyReviewIds(body.ignoredCompanyReviewIds);
+          setIgnoredProfileSuggestionIds(body.ignoredProfileSuggestionIds);
+          setImportedProfiles(body.importedProfiles);
+          setNotificationSettings(body.notificationSettings);
+          setProfileOverrides(body.profileOverrides);
+          setRiskOverrides(body.riskOverrides);
+          setStatusOverrides(body.statusOverrides);
+          if (parsed?.snapshotHistory) setSnapshotHistory(parsed.snapshotHistory);
+          setStateLoaded(true);
+          return;
         }
-      ]);
-      setSnapshotHistory([createSnapshotHistoryEntry("demo", demoDevices, observedAt)]);
-    }
-    setStateLoaded(true);
+        applyLocal();
+      })
+      .catch(() => {
+        if (!cancelled) applyLocal();
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     if (!stateLoaded) return;
 
-    const nextState: ReviewState = {
+    const shared = sharedReviewPayload({
       activity,
       alertStatusOverrides,
       emailDeliveries,
@@ -535,10 +619,64 @@ export default function Home() {
       notificationSettings,
       profileOverrides,
       riskOverrides,
-      snapshotHistory,
       statusOverrides
+    });
+    const nextState: ReviewState = {
+      ...shared,
+      snapshotHistory
     };
     window.localStorage.setItem(reviewStateKey, JSON.stringify(nextState));
+    if (!reviewSharedRef.current) return;
+    const serialized = JSON.stringify(shared);
+    if (serialized === lastSavedReviewRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      fetch("/api/review-state", {
+        body: JSON.stringify({ revisions: reviewRevisionsRef.current, state: shared }),
+        headers: { "content-type": "application/json" },
+        method: "PUT"
+      })
+        .then(async (response) => {
+          if (response.status === 409) {
+            const fresh = await fetch("/api/review-state").then((next) => next.json());
+            if (!fresh?.state) return;
+            const notificationSettings = mergeNotificationSettings(fresh.state.notificationSettings);
+            const body = sharedReviewPayload({
+              activity: fresh.state.activity ?? [],
+              alertStatusOverrides: fresh.state.alertStatusOverrides ?? {},
+              emailDeliveries: fresh.state.emailDeliveries ?? [],
+              ignoredCompanyReviewIds: fresh.state.ignoredCompanyReviewIds ?? [],
+              ignoredProfileSuggestionIds: fresh.state.ignoredProfileSuggestionIds ?? [],
+              importedProfiles: fresh.state.importedProfiles ?? [],
+              notificationSettings,
+              profileOverrides: fresh.state.profileOverrides ?? {},
+              riskOverrides: fresh.state.riskOverrides ?? {},
+              statusOverrides: fresh.state.statusOverrides ?? {}
+            });
+            lastSavedReviewRef.current = JSON.stringify(body);
+            reviewRevisionsRef.current = fresh.revisions ?? {};
+            setActivity(body.activity);
+            setAlertStatusOverrides(body.alertStatusOverrides);
+            setEmailDeliveries(body.emailDeliveries);
+            setIgnoredCompanyReviewIds(body.ignoredCompanyReviewIds);
+            setIgnoredProfileSuggestionIds(body.ignoredProfileSuggestionIds);
+            setImportedProfiles(body.importedProfiles);
+            setNotificationSettings(body.notificationSettings);
+            setProfileOverrides(body.profileOverrides);
+            setRiskOverrides(body.riskOverrides);
+            setStatusOverrides(body.statusOverrides);
+            setNotice("Review state changed on another screen");
+            return;
+          }
+          if (!response.ok) return;
+          const saved = await response.json();
+          if (saved?.revisions) reviewRevisionsRef.current = saved.revisions;
+          lastSavedReviewRef.current = serialized;
+        })
+        .catch(() => undefined);
+    }, 400);
+
+    return () => window.clearTimeout(timer);
   }, [
     activity,
     alertStatusOverrides,
