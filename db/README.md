@@ -31,3 +31,7 @@ psql whofi_dev -f supabase/migrations/20261208000003_rls_and_grants.sql
 - Keep notification secrets outside the database.
 - Do not store packet contents or browsing history.
 - Row level security is enabled on every WhoFi table. `anon` and `authenticated` have no table grants and no policies. The Next.js server uses the service role, which is granted read and write. That grant is explicit because new Supabase projects do not expose new `public` tables to the Data API until a role is granted.
+
+## Runtime
+
+`WHOFI_STORAGE_BACKEND=auto` selects Supabase only when `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `WHOFI_DEVICE_KEY_SECRET` are present and the REST API answers. A missing or unreachable database leaves the `.whofi/` files and browser `localStorage` in place. `POST /api/retention/purge` defaults to a dry run. Retention defaults are 90 days for observations and 365 days for snapshots. Peter applies the migration files to the WhoFI Supabase project through OpenClaw. This repo does not connect to that project.

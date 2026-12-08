@@ -113,7 +113,9 @@ Suggested retention:
 - drop-in profiles: 1 year after last visit
 - customer/staff/agent profiles: follow operator account lifecycle
 
-Retention must be configurable.
+Retention must be configurable. The shipped defaults are 90 days for raw observations and 1 year for snapshot history and session rollups. `purgeExpiredData()` deletes expired rows and writes a `review_activity` row. It is not scheduled automatically.
+
+Stored device keys are HMAC-SHA256 of the normalized MAC with `WHOFI_DEVICE_KEY_SECRET`. The database still keeps `mac_display` for admins. Row level security is enabled on every WhoFi table. `anon` and `authenticated` have no grants and no policies. Only the server's service role can read or write, and that client is not shipped to the browser.
 
 ## Threats To Consider
 
