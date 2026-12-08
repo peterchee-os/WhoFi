@@ -11,14 +11,17 @@
     "test:ui": "playwright test"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.90.1",
     "lucide-react": "^0.468.0",
     "next": "^16.3.2",
+    "pg": "^8.16.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^20.14.10",
+    "@types/pg": "^8.15.6",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "eslint": "^9.39.5",
