@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { redactSecrets } from "../store/redact";
 import {
   emptyCompanyRegistry,
   indexCompanyRegistry,
@@ -23,4 +24,20 @@ export function loadCompanyNetworkRegistry(env: NodeJS.ProcessEnv = process.env)
   }
 
   return indexCompanyRegistry(parseCompanyNetworkRegistry(parsed), false);
+}
+
+export async function loadCompanyNetworkRegistryResolved(env: NodeJS.ProcessEnv = process.env): Promise<CompanyRegistryIndex> {
+  const { openStores, resolveStorageBackend } = await import("../store");
+  const resolved = await resolveStorageBackend(env);
+  if (resolved.backend !== "supabase") return loadCompanyNetworkRegistry(env);
+
+  try {
+    const entries = await (await openStores(env)).registry.read();
+    if (!entries) return loadCompanyNetworkRegistry(env);
+    return indexCompanyRegistry(parseCompanyNetworkRegistry({ entries }), false);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Company registry read failed";
+    console.warn(`Company registry Supabase read failed: ${redactSecrets(message, env)}`);
+    return loadCompanyNetworkRegistry(env);
+  }
 }

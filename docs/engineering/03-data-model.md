@@ -2,7 +2,9 @@
 
 Date: 2026-08-23
 
-These are design sketches, not final migrations.
+These are design sketches, not final migrations. The apply path is `supabase/migrations/`. `20261208000001_initial.sql` is the baseline copied from `db/migrations/0001_initial.sql`. Later files add the company registry, shared review state, snapshot history, and row level security. Peter applies those files to Supabase. The app does not.
+
+Shared review rows are keyed by a hashed device id (`source:provider:mac_hash`). `device.mac_display` can still hold the MAC an admin sees. Live device lists are not stored; only an operator-saved snapshot capture is.
 
 ## Core Tables
 

@@ -8,7 +8,7 @@ import {
 } from "./device-ledger";
 import { getMerakiClientFromEnv, listMerakiObservations, type MerakiFetchDeps } from "./providers/meraki";
 import { recordMerakiFetchFailure, recordMerakiFetchSuccess } from "./providers/meraki-status";
-import { loadCompanyNetworkRegistry } from "./registry/load-company-network-registry";
+import { loadCompanyNetworkRegistryResolved } from "./registry/load-company-network-registry";
 import { getOmadaClientFromEnv, listOmadaObservations } from "./providers/omada";
 import {
   getOmadaPrintingPressConfigFromEnv,
@@ -116,7 +116,7 @@ export async function loadMerakiDeviceSnapshot(
       timespanSeconds: 86_400
     }, deps);
     recordMerakiFetchSuccess(observations.length);
-    const registry = loadCompanyNetworkRegistry(env);
+    const registry = await loadCompanyNetworkRegistryResolved(env);
     const site = client.config.siteId ?? "";
     return buildDeviceSnapshotFromObservations("meraki", observations, observations[0]?.collectedAt, options, (device, observation) => ({
       ...device,

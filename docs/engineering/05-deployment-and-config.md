@@ -70,6 +70,12 @@ WhoFi Collector
 
 This avoids exposing local controllers publicly.
 
+## Storage
+
+`WHOFI_STORAGE_BACKEND=auto` uses Supabase when `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `WHOFI_DEVICE_KEY_SECRET` are set and the API can be reached. Otherwise WhoFi keeps today's `.whofi/` files and browser `localStorage`. `file` forces the local files. There is no `NEXT_PUBLIC_` Supabase variable. The service role key stays on the server.
+
+Retention defaults are `WHOFI_RETENTION_OBSERVATION_DAYS=90` and `WHOFI_RETENTION_SNAPSHOT_DAYS=365`. `POST /api/retention/purge` is admin-only and dry-runs unless the body sets `dryRun` to false. `DELETE /api/retention/devices?deviceKey=...&dryRun=false` deletes stored rows for one device. `node --import tsx scripts/import-local-state.ts` previews a `.whofi/` import; add `--confirm` to write it. Re-running the import does not duplicate rows.
+
 ## Config Model
 
 Use environment variables plus a YAML/JSON config file.

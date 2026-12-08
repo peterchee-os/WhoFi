@@ -107,6 +107,10 @@ function isActive(entry: CompanyRegistryEntry, at: Date) {
   return true;
 }
 
+export function assertNoSecretFields(value: unknown) {
+  assertNoSecrets(value);
+}
+
 function assertNoSecrets(value: unknown) {
   if (Array.isArray(value)) {
     value.forEach(assertNoSecrets);
